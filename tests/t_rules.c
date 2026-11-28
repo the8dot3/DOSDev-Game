@@ -186,8 +186,8 @@ int main(void)
     CHECK("in real play no more than 32 objects are ever in flight (8 rows of 4 at the top level)",
           most <= 32 && most >= 28);
 
-    printf("The fairness argument, with the real craft (WORLD.C, row_new)\n");
-    /* The corridor at 0. A rock is put as near as row_new may put it,
+    printf("The fairness argument, with the real craft (WORLD.C, corridor_move)\n");
+    /* The corridor at 0. A rock is put as near as rock_x may put it,
      * half + w / 2 from the corridor's middle; the craft's middle is
      * moved out from 0 until it is hit. It must be safe up to
      * CORRIDOR_SAFE (7) units for the small rock, and more for the

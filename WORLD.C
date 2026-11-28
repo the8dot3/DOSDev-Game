@@ -7,32 +7,26 @@
  * There is no drawing here and no GFX.H, so the tests run these rules
  * on Linux exactly as the game runs them on DOS.
  *
- * The objects are a queue in a plain array. A new row joins at the
- * back (the far end, FAR_Z); objects leave from the front once they
- * have flown past; a collected cell leaves from wherever it is, and
- * the ones behind it move up. Since every object moves at the same
- * speed and starts at the same depth, an object that came later is
- * always farther away: the array stays in order, nearest first, with
- * no sorting. That matters for drawing, which paints far things first
- * so that near things cover them: world_farthest(0) is the farthest, and
- * counting up from it is the order to paint in. And no malloc: the
- * array is all there is, and tests/t_rules.c shows it never fills.
+ * The objects are a queue in a plain array, nearest first. A new row
+ * joins at the back (FAR_Z); objects leave from the front once they have
+ * flown past, and a collected cell from wherever it is. Every object
+ * starts at the same depth and moves at the same speed, so one that came
+ * later is always farther away: the array stays in order with no
+ * sorting, which is the order drawing needs (world_farthest). No malloc:
+ * the array is all there is, and tests/t_rules.c shows it never fills.
  */
 #include "RNG.H"
 #include "WORLD.H"
 
 /* The levels. Every 600 steps survived (8.4 seconds) the lane gets
  * faster, and the rows come more often and hold more, until the last
- * level, reached after a minute. A row comes every interval steps, so
- * within a level rows start speed * interval units apart: 160 at the
- * start, never less than 132 (the last level), and they keep that
- * distance, as all move together. Across a level change it is no less:
- * the wait for the next row was set at the old, slower level, and some
- * of it is run at the new speed, so the gap only grows (a row made just
- * before the last level is at least 140 behind the one before). At 11
- * units a step, the fastest, a gap of 132 takes 12 steps to close, and
- * 140 takes 12.7: so two rows reach the craft at least 12 steps apart.
- * The fairness rule (row_new) counts on that. */
+ * level, after a minute. Within a level rows start speed * interval
+ * units apart (160 at first, 132 at the last level) and keep that
+ * distance, as all move together; across a level change the gap only
+ * grows, as the wait was set at the slower level (140 or more before
+ * the last level). At 11 units a step, the fastest, 132 takes 12 steps
+ * and 140 takes 12.7: rows reach the craft at least 12 steps apart. The
+ * fairness rule (corridor_move) counts on that. */
 typedef struct {
     long from;        /* steps survived when this level starts */
     Fixed speed;      /* units everything comes nearer each step */
@@ -136,9 +130,8 @@ Fixed hit_size(const Object *o)
  * rectangles on that plane; they overlap when their middles are nearer,
  * across and up, than half their two widths added. Twice the distance
  * is compared with the whole widths, which needs no dividing. Just
- * touching is not overlapping. For a small rock (6 units) and the craft
- * (12 by 6): it hits when its middle is less than 9 units across and 6
- * up or down from the craft's. */
+ * touching is not overlapping. A small rock hits when its middle is less
+ * than 9 units across and 6 up or down from the craft's. */
 static int touches(const Object *o)
 {
     Fixed dx = o->x - craft.x, dy = o->y - craft.y, hit = hit_size(o);
@@ -151,18 +144,12 @@ static int touches(const Object *o)
 /* Every object comes nearer by speed. One that crosses the craft's
  * depth in this step (at or beyond it before, nearer after) is tested.
  * Why "crosses" and not "is near"? At the top speed an object moves 11
- * units a step; a test for "within 1 unit of the craft's depth" would
- * let most objects jump over it unseen. Every object crosses once, so
- * every object is tested once, at any speed.
- *
- * The array is rewritten as it is read: kept counts the objects that
- * stay, and each is copied down to objects[kept]. Those that leave (a
- * collected cell, or anything past NEAR_Z) are simply not copied, and
- * the order of the rest is kept.
- *
- * Cells are counted as they are collected and scored after the loop,
- * and only if no rock hit in the same step: a step with a hit scores
- * nothing (world_step). */
+ * units a step: a test for "within 1 unit" would let most jump over the
+ * craft unseen. Every object crosses once, so is tested once, at any
+ * speed. The array is rewritten as it is read: each object that stays
+ * is copied down to objects[kept], in order; those that leave are not.
+ * Cells are scored after the loop, and only if no rock hit in the same
+ * step: a step with a hit scores nothing. */
 static void objects_step(void)
 {
     int i, kept = 0, crossing, cells = 0;
@@ -188,12 +175,9 @@ static void objects_step(void)
     }
 }
 
-/* A new row at the far end, made fair.
- *
- * The rule: rocks always leave a column of the lane free, the corridor,
- * from top to bottom: CRAFT_W wide plus GAP_MARGIN on each side, 24
- * units, with no rock's picture in it. Up and down never matter, since
- * the corridor is the lane's full height. (Cells may be anywhere.)
+/* The fairness rule: rocks always leave a column of the lane free, the
+ * corridor, from top to bottom: CRAFT_W wide plus GAP_MARGIN on each
+ * side, 24 units, with no rock's picture in it. (Cells may be anywhere.)
  *
  * Where the craft is safe. A rock w wide has its middle at least 12 +
  * w / 2 from the corridor's middle, and its hit box is 3w / 4 wide, so
@@ -204,54 +188,58 @@ static void objects_step(void)
  *
  * Why the craft can always follow. Each row moves the corridor at most
  * CORRIDOR_DRIFT (8) units, and rows reach the craft at least 12 steps
- * apart (see levels[]). Say the craft was in the window as one row
- * passed. The worst case is that it was at the window's left edge,
- * going left at full speed, and the next window is 8 units to the
- * right: its left edge is 8 units from where the craft is. Hold right,
- * and the craft's speed, step by step, is
+ * apart (see levels[]). The worst case: as one row passed, the craft
+ * was at the window's left edge, going left at full speed, and the next
+ * window is 8 units to the right. Hold right, and its speed is, step by
+ * step,
  *
  *     -1.5  -1  -0.5  0  0.5  1  1.5  2  2  2  2     (units a step)
  *
- * which adds up to 8 in 11 steps: the craft is in the new window after
- * 11 steps, with the 12th to spare (it is still inside after 12). Any
- * other start is easier. So a player still in the window as one row
- * passes can always be in it when the next one does: the game never
- * builds a wall. The first row's corridor may be anywhere, but that row
- * takes 240 steps to come. tests/t_rules.c steers the real craft
+ * which adds up to 8 in 11 steps, with the 12th to spare (it is still
+ * inside after 12). Any other start is easier. So a player in the window
+ * as one row passes can always be in it when the next one does: the
+ * game never builds a wall. The first row's corridor may be anywhere,
+ * but it takes 240 steps to come. tests/t_rules.c steers the real craft
  * through the worst case, and tests/t_fair.c plays 300 runs.
  *
- * A rock's middle is chosen from the whole units left of the corridor
- * and right of it, inside the lane, each as likely. For example, the
- * corridor at 20 and a medium rock (16 wide): its middle must be at
- * least 12 + 8 = 20 from 20, so at 0 or less (left: -64 to 0, 65
- * places) or at 40 or more (right: 40 to 64, 25 places). One number
- * from 0 to 89 picks one of the 90: 0 to 64 go left, 65 to 89 right.
- * The corridor is 24 wide and the lane 128, so at least one side always
- * has room, even for a large rock. */
-static void row_new(void)
+ * Each row moves the corridor first, by a random -8 to 8 units. */
+static void corridor_move(void)
 {
-    int i, kind, x, lo, hi, left, right, r, half = CRAFT_W / 2 + GAP_MARGIN;
-    Object *o;
-
     corridor += rng_range(-CORRIDOR_DRIFT, CORRIDOR_DRIFT);
     if (corridor > LANE_X) corridor = LANE_X;
     if (corridor < -LANE_X) corridor = -LANE_X;
+}
 
-    /* count < MAX_OBJECTS is never false (tests/t_rules.c), but a
-     * full array must not be written past, whatever the tests say. */
+/* Where across a new rock of the given kind goes: a whole unit left of
+ * the corridor or right of it, inside the lane, each as likely. For
+ * example, the corridor at 20 and a medium rock (16 wide): its middle
+ * must be at least 12 + 8 = 20 from 20, so at 0 or less (left: -64 to 0,
+ * 65 places) or at 40 or more (right: 40 to 64, 25 places). One number
+ * from 0 to 89 picks one of the 90: 0 to 64 go left, 65 to 89 right.
+ * The corridor is 24 wide and the lane 128, so at least one side always
+ * has room, even for a large rock. */
+static int rock_x(int kind)
+{
+    int away = CRAFT_W / 2 + GAP_MARGIN + widths[kind] / 2;   /* 20 for a medium rock */
+    int hi = corridor - away, lo = corridor + away;           /* left: to hi; right: from lo */
+    int left = hi >= -LANE_X ? hi + LANE_X + 1 : 0;           /* places on each side */
+    int right = lo <= LANE_X ? LANE_X - lo + 1 : 0;
+    int r = rng_range(0, left + right - 1);
+    return r < left ? -LANE_X + r : lo + (r - left);
+}
+
+/* A new row at the far end: the corridor moves, then per_row objects.
+ * One in CELL_ODDS is a cell, anywhere; the rest are rocks of any size,
+ * out of the corridor. (count < MAX_OBJECTS is never false, as
+ * tests/t_rules.c shows, but a full array must not be written past.) */
+static void row_new(void)
+{
+    int i, kind, x;
+    Object *o;
+    corridor_move();
     for (i = 0; i < per_row && count < MAX_OBJECTS; i++) {
-        /* One object in CELL_ODDS is a cell; the rest are rocks of any size. */
         kind = rng_range(0, CELL_ODDS - 1) == 0 ? CELL : rng_range(ROCK_SMALL, ROCK_LARGE);
-        if (kind == CELL) {
-            x = rng_range(-LANE_X, LANE_X);
-        } else {
-            hi = corridor - half - widths[kind] / 2;   /* left of the corridor: */
-            left = hi >= -LANE_X ? hi + LANE_X + 1 : 0;   /* -LANE_X to hi */
-            lo = corridor + half + widths[kind] / 2;   /* right: lo to LANE_X */
-            right = lo <= LANE_X ? LANE_X - lo + 1 : 0;
-            r = rng_range(0, left + right - 1);
-            x = r < left ? -LANE_X + r : lo + (r - left);
-        }
+        x = kind == CELL ? rng_range(-LANE_X, LANE_X) : rock_x(kind);
         o = &objects[count++];
         o->kind = kind;
         o->x = fix_from_int(x);
@@ -276,14 +264,10 @@ void world_start(unsigned seed)
 }
 
 /* One step: the level, the craft, the objects, perhaps a new row, and
- * the score. A step in which a rock hits still moves everything and
- * may bring a row, as any step does, but it scores nothing; the steps
- * after it do nothing at all.
- *
- * The score rule: the points a step survived is worth are the level's
- * number plus 1: 1 a step at level 0, 8 at level 7, the top speed. So
- * the faster the lane, the more each step is worth. A cell adds
- * CELL_SCORE (50). */
+ * the score. A step in which a rock hits moves everything as any step
+ * does, but scores nothing; the steps after it do nothing at all. A
+ * step survived is worth the level's number plus 1: 1 at level 0, 8 at
+ * level 7, the top speed. A cell adds CELL_SCORE (50). */
 void world_step(const Input *in)
 {
     events = 0;
@@ -313,8 +297,7 @@ int world_events(void)          { return events; }
 const Craft *world_craft(void)  { return &craft; }
 int world_count(void)           { return count; }
 
-/* The array keeps the nearest first; drawing wants the farthest first,
- * so i counts from the back. */
+/* The array is nearest first, so i counts from its back. */
 const Object *world_farthest(int i)
 {
     if (i < 0 || i >= count)

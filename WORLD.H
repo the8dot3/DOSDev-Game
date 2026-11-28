@@ -71,8 +71,8 @@
 #define CRAFT_SPEED  (FIX_ONE * 2)
 #define CRAFT_ACCEL  (FIX_ONE / 2)
 
-/* Fairness (WORLD.C, row_new): rocks always leave a column of the lane
- * free, the corridor: CRAFT_W wide plus GAP_MARGIN units on each side,
+/* Fairness (WORLD.C, corridor_move): rocks always leave a column of the
+ * lane free, the corridor: CRAFT_W wide plus GAP_MARGIN units on each side,
  * 24 in all, with no rock's picture in it. The craft is safe from every
  * rock of a row while its middle is within CORRIDOR_SAFE units of the
  * corridor's (WORLD.C works it out from the hit boxes). From one row to

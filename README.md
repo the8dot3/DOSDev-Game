@@ -7,8 +7,9 @@ every file is written to be read as a lesson.
 
 This is version 0.1, in progress: the loop, the clock, the three screens,
 the starfield, the rules (the craft, rocks, cells, collision, speed and
-score) and the pictures (the palette, the sprites, perspective, the score
-and the screens) work; sound and the best score come next.
+score), the pictures (the palette, the sprites, perspective, the score
+and the screens), sound from the PC speaker and the best score work;
+the package, the manual and the tour come next.
 `docs/DESIGN.md` has the design and the plan.
 
 ## Building
@@ -42,14 +43,32 @@ address and undefined-behaviour sanitizers: fixed point, the random
 number generator, the rules replayed from fixed seeds (with fairness
 checked over 1000 seeds of 20000 steps, which takes about 12 seconds),
 the step bank, the whole loop played on DOSDev's in-memory test back
-end, and the pictures: scenes and screens drawn into memory and checked
-pixel by pixel. It needs no DOS and no cross compiler.
+end, the pictures (scenes and screens drawn into memory and checked
+pixel by pixel), the tunes (as the calls the speaker would get, step by
+step) and the save file (written, read, cut short, edited and filled
+with rubbish). It needs no DOS and no cross compiler.
 
 ## Keys
 
 Enter starts a run from the title. The arrows steer the craft. Esc
 leaves from the title, and ends a run while playing. P pauses. F shows
-the frame time.
+the frame time. M turns the sound off and on.
+
+## Sound
+
+Starlane plays short tones on the PC speaker: a blip for a cell, two
+tones when the lane speeds up, a falling tone when a rock hits. Built
+with `GFX = sdl3` it is silent: SDL3 plays sound through a sound card,
+from samples the program makes, not through the speaker, and that is a
+different lesson.
+
+## The best score
+
+The best score is kept in `STARLANE.SAV`, in the folder `STARLANE.EXE`
+is in (or the current folder, if that can't be told). It is a text file
+of two lines: the score, and a check worked out from it. A file that is
+missing, damaged or edited counts as a best of 0. If the file can't be
+written (a full disk, a read-only folder), the game goes on without it.
 
 ## Licence
 

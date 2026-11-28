@@ -34,21 +34,35 @@
  *   TITLE   --Enter-->  PLAYING  --Esc, or the run ends-->  OVER
  *   TITLE   --Esc-->    leave    OVER  --Enter or Esc-->    TITLE
  *
- * Keys on every screen: F shows the frame time. While playing: P
- * pauses, and the arrows held are handed to the world each step as an
- * Input, to steer the craft.
+ * Keys on every screen: F shows the frame time, M turns the sound off
+ * and on. While playing: P pauses, and the arrows held are handed to the
+ * world each step as an Input, to steer the craft.
+ *
+ * Lesson 4: events, and what a run leaves behind. The world says what
+ * happened in each step (world_events: a cell, a faster lane, a hit),
+ * and the loop answers with a tune (SOUND.C). When a run ends its score
+ * is compared with the best, and a new best is kept in a file (SAVE.C),
+ * so it is there the next time the game starts.
  */
 #include <stdio.h>
 #include "GFX.H"
 #include "FIXED.H"
 #include "WORLD.H"
 #include "DRAW.H"
+#include "SOUND.H"
+#include "SAVE.H"
 
 #define MAX_STEPS   5                    /* world steps a frame, at most */
 #define SKY_SPEED   (FIX_ONE * 3)        /* how fast the stars come, but in a run */
+#define NOTE_MS     1000                 /* how long "Sound on" or "off" shows */
 
 /* The states, as names for 0, 1, 2 and 3. LEAVE ends the loop. */
 enum { TITLE, PLAYING, OVER, LEAVE };
+
+/* The best score, where it is kept, and whether the last run beat it. */
+static long best;
+static int new_best;
+static char save_file[260];
 
 /* The step bank. ms is the time since the last frame. It goes into the
  * bank; then each 14 ms in the bank buys one step, up to MAX_STEPS.
@@ -68,6 +82,20 @@ static int steps_due(unsigned long *bank, unsigned long ms)
     return steps;
 }
 
+/* A run has ended, by a rock or by Esc: the falling tone, in place of
+ * any tune playing, and the score against the best. A new best is
+ * stored at once; if it can't be (a full disk, a read-only folder), the
+ * game goes on with it in memory: that is not the player's problem. */
+static void run_over(void)
+{
+    sound_play(tunes[TUNE_HIT]);
+    new_best = world_score() > best;
+    if (new_best) {
+        best = world_score();
+        save_store(save_file, best);
+    }
+}
+
 /* What a key pressed does, which depends on the state we are in.
  * Returns the state to be in next. */
 static int on_key(int state, int key, int *paused)
@@ -79,6 +107,7 @@ static int on_key(int state, int key, int *paused)
              * a test can still give the world a seed of its own. */
             world_start((unsigned)gfx_ms());
             *paused = 0;
+            sound_play(tunes[TUNE_TICK]);
             return PLAYING;
         }
         if (key == GFX_ESC)
@@ -86,9 +115,10 @@ static int on_key(int state, int key, int *paused)
         break;
     case PLAYING:
         if (key == 'P')
-            *paused = !*paused;
+            sound_pause(*paused = !*paused);   /* the tune waits too */
         if (key == GFX_ESC) {
             *paused = 0;
+            run_over();
             return OVER;
         }
         break;
@@ -100,30 +130,72 @@ static int on_key(int state, int key, int *paused)
     return state;
 }
 
+/* Move everything on by steps world steps, in the state given; returns
+ * the state after them. The world only moves during a run; the stars and
+ * the tune on every screen. In a run the stars come at the lane's speed,
+ * as the rocks do, so they speed up with it.
+ *
+ * world_events() tells what happened in the last step only, so it is
+ * read after each step, not once for the frame: with 3 steps in a
+ * frame, a cell collected in the first would be missed. sound_step
+ * comes first, for the step that has just passed, so a tune started by
+ * this step's event plays its first note for all of its steps. */
+static int run_steps(int state, int steps, const Input *in)
+{
+    int e;
+    while (steps-- > 0) {
+        e = 0;
+        if (state == PLAYING) {
+            world_step(in);
+            e = world_events();
+        }
+        sound_step();
+        if (e & EVENT_HIT) {
+            run_over();
+            state = OVER;
+        } else if (e & EVENT_LEVEL) {
+            sound_play(tunes[TUNE_LEVEL]);
+        } else if (e & EVENT_CELL) {
+            sound_play(tunes[TUNE_CELL]);
+        }
+        draw_step(state == PLAYING ? world_speed() : SKY_SPEED);
+    }
+    return state;
+}
+
 int main(int argc, char *argv[])   /* in this form: SDL3 needs it */
 {
     int state = TITLE, paused = 0, readout = 0, steps, key;
-    unsigned long bank = 0, last, now;
-    long best = 0;          /* the best score: Task 4 loads and saves it */
+    unsigned long bank = 0, last, now, note_until = 0;
     Input in;
-    (void)argc; (void)argv;
 
-    /* Set up: 320x200 in 256 colours (depth 8), the palette and the stars. */
+    /* The best score, from STARLANE.SAV beside the program. */
+    save_path(save_file, sizeof save_file, argc > 0 && argv ? argv[0] : 0);
+    best = save_load(save_file);
+    new_best = 0;
+
+    /* Set up: 320x200 in 256 colours (depth 8), the palette and the
+     * stars; then the speaker, after the screen (SOUND.C says why). */
     if (!gfx_open(320, 200, 8)) {
         printf("STARLANE: %s\n", gfx_error());
         return 1;
     }
     draw_start();
+    sound_init();
     last = gfx_ms();
 
     while (state != LEAVE) {
         /* 1. Read the input. Keys pressed since the last frame, one at a
          * time, in order; then the keys held now, for the world. */
         while (state != LEAVE && (key = gfx_pressed()) != 0) {
-            if (key == 'F')
+            if (key == 'F') {
                 gfx_frame_time(readout = !readout);
-            else
+            } else if (key == 'M') {
+                sound_on(!sound_enabled());
+                note_until = gfx_ms() + NOTE_MS;
+            } else {
                 state = on_key(state, key, &paused);
+            }
         }
         if (state == LEAVE)
             break;
@@ -138,18 +210,8 @@ int main(int argc, char *argv[])   /* in this form: SDL3 needs it */
         steps = steps_due(&bank, paused ? 0 : now - last);
         last = now;
 
-        /* 3. Move the world on, one fixed step at a time. The stars
-         * move on every screen; the world only during a run. In a run
-         * the stars come at the lane's speed, as the rocks do, so they
-         * speed up with it. */
-        while (steps-- > 0) {
-            if (state == PLAYING) {
-                world_step(&in);
-                if (world_over())
-                    state = OVER;
-            }
-            draw_step(state == PLAYING ? world_speed() : SKY_SPEED);
-        }
+        /* 3. Move the world on, one fixed step at a time. */
+        state = run_steps(state, steps, &in);
 
         /* 4. Draw the frame for the state we are in, once, however
          * many steps ran; then show it. */
@@ -158,10 +220,13 @@ int main(int argc, char *argv[])   /* in this form: SDL3 needs it */
         else if (state == PLAYING)
             draw_playing(world_score(), best, paused);
         else
-            draw_over(world_score(), best, 0);   /* 0: not a new best (Task 4) */
+            draw_over(world_score(), best, new_best);
+        if (now < note_until)
+            draw_note(sound_enabled() ? "Sound on" : "Sound off");
         gfx_show();
     }
 
+    sound_done();       /* the reverse of the set-up: the speaker, then the screen */
     gfx_close();
     return 0;
 }

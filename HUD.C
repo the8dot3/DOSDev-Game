@@ -150,7 +150,7 @@ void draw_title(long best)
     b.w = craft_sprite[0].w;
     b.h = craft_sprite[0].h;
     sprite_draw(&c, &craft_sprite[beats / FLICKER % 2], b, 0);
-    best_line(&c, 122, best);                       /* Task 4 keeps the best */
+    best_line(&c, 122, best);
     words(156, "Enter to fly, Esc to leave", C_TEXT2);
 }
 
@@ -182,8 +182,7 @@ void draw_playing(long score, long best, int paused)
     }
 }
 
-/* new_best: 1 when the run beat the best. Task 4 keeps the best score
- * and says so; until then MAIN.C passes 0. */
+/* new_best: 1 when the run beat the best (MAIN.C keeps the best). */
 void draw_over(long score, long best, int new_best)
 {
     Canvas c = sky_draw();
@@ -194,4 +193,11 @@ void draw_over(long score, long best, int new_best)
         words(100, "NEW BEST", C_CELL3);
     best_line(&c, 116, best);
     words(156, "Enter or Esc: the title", C_TEXT2);
+}
+
+/* A short note over any screen, such as "Sound off", at row 176: under
+ * the screens' words and above the speed bar. */
+void draw_note(const char *text)
+{
+    words(176, text, C_TEXT2);
 }

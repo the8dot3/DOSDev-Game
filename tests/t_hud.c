@@ -170,13 +170,12 @@ int main(void)
           glyphs_at(pad, "12", 300, 100, 1, font_white) && pad[101 * W + 2] == 0);
 
     printf("The screens (HUD.C)\n");
-    draw_title(0);
+    draw_title(1666);
     keep();
     CHECK("the title: STARLANE, in gold, 4 times the font's size",
           glyphs_at(frame, "STARLANE", (W - 8 * GLYPH_W * 4) / 2, 36, 4, font_gold));
     CHECK("...\"Enter to fly, Esc to leave\"", words_found("Enter to fly, Esc to leave"));
-    CHECK("...and the best score, 0 until Task 4 keeps one",
-          number_found(frame, 0, 1, font_gold, &x, &y));
+    CHECK("...and the best score, in gold", number_found(frame, 1666, 1, font_gold, &x, &y));
 
     world_start(1);
     draw_playing(1234, 5678, 0);
@@ -200,7 +199,10 @@ int main(void)
     CHECK("...and no NEW BEST when it is not one", !words_found("NEW BEST"));
     draw_over(9999, 9999, 1);
     keep();
-    CHECK("NEW BEST when it is one (the hook for Task 4)", words_found("NEW BEST"));
+    CHECK("NEW BEST when it is one", words_found("NEW BEST"));
+    draw_note("Sound off");
+    keep();
+    CHECK("a note over the screen: \"Sound off\", centred", words_found("Sound off"));
 
     gfx_close();
     return check_done();

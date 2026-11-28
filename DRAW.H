@@ -56,5 +56,6 @@ int  number_width(long n, int scale);
 void draw_title(long best);
 void draw_playing(long score, long best, int paused);
 void draw_over(long score, long best, int new_best);
+void draw_note(const char *text);      /* a line of words over the screen */
 
 #endif

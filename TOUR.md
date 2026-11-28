@@ -7,20 +7,23 @@ solves it, why that way and not another, shows the code that does it,
 works the mathematics through with real numbers, and ends with exercises
 that change the game.
 
-It is written for someone who knows a little C and has looked at the six
+It is written for someone new to programming who has looked at the six
 graphics examples that come with DOSDev: above all the wireframe cube,
 whose perspective Starlane uses for everything it draws, and the frame
 buffer of `GFX.H`, which every picture here is drawn into. DOSDev's
 `docs/GFX-TOUR.md` is the tour of that layer; this one starts where it
-stops.
+stops. Section 0 shows the parts of C the code uses, each with an
+example from Starlane itself; read it first, or come back to it when a
+line puzzles you.
 
-**Line numbers** in this tour (`WORLD.C:171`) are those of commit
-a2f17ce, the last commit that changed the program's source for 0.1; the
+**Line numbers** in this tour (`WORLD.C:158`) are those of commit
+2eb2f59, the last commit that changed the program's source for 0.1; the
 code is the same in every later commit of 0.1. Open the file beside the
 tour and read the lines named.
 
 Contents
 
+0. [The C you will meet](#0-the-c-you-will-meet)
 1. [FIXED.H: numbers with fractions, without floats](#1-fixedh-numbers-with-fractions-without-floats)
 2. [RNG.C: random numbers you can repeat](#2-rngc-random-numbers-you-can-repeat)
 3. [MAIN.C: the loop, the clock and the states](#3-mainc-the-loop-the-clock-and-the-states)
@@ -36,11 +39,114 @@ Contents
 
 How the files fit together: `MAIN.C` runs the loop. Each frame it reads
 the keys, moves the world (`WORLD.C`, which uses `FIXED.H` and `RNG.C`)
-on by fixed steps, starts tunes (`SOUND.C`), and draws a frame (`HUD.C`,
+on by fixed steps, starts tunes (`SOUND.C`, playing `TUNES.C`), and draws a frame (`HUD.C`,
 which uses `DRAW.C`, `STARS.C`, `SPRITES.C`, `FONT.C` and `PALETTE.C`)
 into the layer's frame buffer (`GFX.C`). At the end of a run it keeps
 the best score (`SAVE.C`). The rules never draw, and the drawing never
 changes the rules: that split is what lets the rules be tested on Linux.
+
+
+## 0. The C you will meet
+
+Each piece of C below appears all through Starlane. One short example
+of each, from the code, with what it means.
+
+**`#include` and header guards.** A `.C` file is compiled on its own; to
+use what another file offers, it includes that file's header, which
+says what is there. `#include "FIXED.H"` pastes FIXED.H in at that
+point. A header can end up included twice (WORLD.H includes FIXED.H,
+and so does DRAW.H), so each one is wrapped in a guard (`FIXED.H:39`):
+
+```c
+#ifndef FIXED_H          /* the first time, FIXED_H is not defined... */
+#define FIXED_H          /* ...so define it, and read the rest */
+...
+#endif                   /* a second time, everything in between is skipped */
+```
+
+**`#if`: one source, several builds.** The compiler can keep or skip
+lines before it compiles them. `__DJGPP__` is defined only by the DOS
+compiler, `GFX_SDL3` only by the SDL3 build, so SOUND.C picks its
+speaker this way (`SOUND.C:77`):
+
+```c
+#if defined(GFX_SDL3)
+#define SPEAKER_NONE        /* through SDL3: no speaker */
+#elif defined(__DJGPP__)
+#define SPEAKER_PORTS       /* DOS: the timer's and the speaker's ports */
+#else
+#define SPEAKER_RECORDED    /* the Linux tests: tests/SPKHOST.C writes it down */
+#endif
+```
+
+**`struct`: several values as one.** The keys held in one step
+(`WORLD.H:99`):
+
+```c
+typedef struct {
+    int left, right, up, down;
+} Input;
+```
+
+`in.left` is one of them; `Input in;` makes a variable holding all four.
+
+**`typedef`: a new name for a type.** `typedef int32_t Fixed;`
+(`FIXED.H:45`) lets the code say `Fixed x` where it means "a fixed-point
+number", although the computer sees a 32-bit integer. The `Input` above
+is a `typedef` too: a name for that struct.
+
+**`enum`: names for numbers.** `enum { TITLE, PLAYING, CRASH, OVER,
+LEAVE };` (`MAIN.C:71`) makes TITLE 0, PLAYING 1 and so on, so the code
+can say `state == OVER` instead of `state == 3`.
+
+**Pointers.** A pointer holds where a variable is, not its value. The
+step bank is passed as `unsigned long *bank` (`MAIN.C:86`), so the
+function can change the caller's bank: `*bank += ms;` adds to the
+variable the pointer points to. `const Input *in` (`WORLD.C:271`) points
+to keys the function may read but not change; `in->left` reads one
+field through the pointer (it means `(*in).left`).
+
+**`static`, two meanings.** At the top of a file, `static Craft craft;`
+(`WORLD.C:51`) makes a variable only that file can see: the world's
+state cannot be changed from anywhere but WORLD.C. Inside a function,
+`static const char name[] = "STARLANE";` (`HUD.C:150`) is made once, when
+the program starts, and kept between calls, instead of being made each
+time the function runs.
+
+**`static inline`.** `static inline Fixed fix_from_int(int n)`
+(`FIXED.H:55`): a function small enough to live in a header. `static`
+keeps each file's copy private, `inline` invites the compiler to put
+its body where it is called, so it costs no call.
+
+**Casts and exact-width types.** `int` is 32 bits in DJGPP, but C
+promises less, so `<stdint.h>` gives types with a size in their name:
+`int32_t` (exactly 32 bits, signed), `int64_t` (64), `uint32_t` (32,
+never negative). A cast, a type in brackets, converts a value: in
+`(int64_t)a * b` (`FIXED.H:83`) `a` is turned into 64 bits before the
+multiply, so the product cannot overflow; `(Fixed)( ... )` turns the
+answer back.
+
+**`switch`.** Picks a branch by a value (`MAIN.C:133`):
+
+```c
+switch (state) {
+case TITLE:
+    ...              /* what keys do on the title */
+    break;           /* leave the switch; without it, the next case runs too */
+case PLAYING:
+    ...
+}
+```
+
+**Bit operators.** A number is a row of bits, and four operators work on
+them: `&` (and: 1 where both are 1), `|` (or: 1 where either is), `<<`
+and `>>` (shift the bits left or right, which is multiplying or dividing
+by 2 for each place). The world's events are bits of one number
+(`WORLD.H:119`): EVENT_CELL is 1 (binary 001), EVENT_LEVEL 2 (010),
+EVENT_HIT 4 (100). `events |= EVENT_HIT` (`WORLD.C:166`) sets one bit;
+`e & EVENT_HIT` (`MAIN.C:189`) is not 0 if that bit is set. A 16-bit
+divisor goes to the timer as two bytes (`SOUND.C:280`): `d & 0xff` keeps
+the low 8 bits, `d >> 8` brings the high 8 down.
 
 
 ## 1. FIXED.H: numbers with fractions, without floats
@@ -134,7 +240,7 @@ does not work, and nearby seeds give nearby runs. From seed 1 and seed 2
 xorshift's first numbers are 270369 and 540738, one exactly twice the
 other. So `rng_seed` (`RNG.C:48`) first mixes the seed with a few
 multiplies and shifts (Chris Wellons's "lowbias32") that spread each bit
-over all 32. The game seeds each run with the clock (`MAIN.C:123`), and
+over all 32. The game seeds each run with the clock (`MAIN.C:138`), and
 a test with a number of its own. The starfield has a state of its own
 (`STARS.C:34`) so that drawing stars never takes numbers from the
 game's stream: a replay stays a replay however many stars there are.
@@ -162,7 +268,7 @@ count of 3147483648 (-1000000000 to 2147483647): fair, the first
 
 **Exercises.**
 
-1. Seed the game with a fixed number in `MAIN.C:123` instead of the
+1. Seed the game with a fixed number in `MAIN.C:138` instead of the
    clock. Play twice without touching a key: the same rocks? Then press
    an arrow in one run: why does the rest of the run stay the same, rock
    for rock, even though the craft moved?
@@ -177,21 +283,21 @@ count of 3147483648 (-1000000000 to 2147483647): fair, the first
 If the world moved a set amount each frame, the game would run fast on
 one and slow on the other.
 
-**The loop.** `main` (`MAIN.C:181`) goes round once a frame: read the
+**The loop.** `main` (`MAIN.C:204`) goes round once a frame: read the
 keys pressed since the last frame and the arrows held now; measure how
 long the last frame took; move the world on; draw one frame; show it.
 
 **The time bank.** The time the last frame took goes into a bank. Each
 14 ms in the bank buys one world step, and what is left stays for the
-next frame (`MAIN.C:79` to `MAIN.C:89`):
+next frame (`MAIN.C:86` to `MAIN.C:96`):
 
 ```c
 *bank += ms;
-while (*bank >= WORLD_STEP_MS && steps < MAX_STEPS) {   /* MAIN.C:83 */
+while (*bank >= WORLD_STEP_MS && steps < MAX_STEPS) {   /* MAIN.C:90 */
     *bank -= WORLD_STEP_MS;
     steps++;
 }
-*bank %= WORLD_STEP_MS;                                 /* MAIN.C:87 */
+*bank %= WORLD_STEP_MS;                                 /* MAIN.C:94 */
 ```
 
 Every step is the same sum, so the world moves the same on any PC: 71.4
@@ -233,26 +339,36 @@ steps run, `bank` what is left):
 ```
 
 At every rate the world gets 71.4 steps a second; only the number of
-pictures changes. That is what "plays the same on a 386" means.
+pictures changes. That is what "plays the same on a 386" means, and it
+was seen in a real run: in DOSBox-X as a 486 (fixed 26800 cycles)
+Starlane drew a frame every 14 ms, as a 386 (fixed 7800) every 28 ms,
+and the two showed the same score at the same moment.
 
-**The three states.** The game is on one of three screens, and an `enum`
-names them (`MAIN.C:66`):
+**The states.** The game is on one of three screens, the title, a run
+and game over, with a short crash between a hit and game over; an
+`enum` names them (`MAIN.C:71`):
 
 ```
-TITLE   --Enter-->  PLAYING  --Esc, or a rock-->  OVER
-TITLE   --Esc-->    leave    OVER  --Enter or Esc-->  TITLE
+TITLE    --Enter-->  PLAYING  --a rock-->  CRASH  --52 steps, or Esc-->  OVER
+TITLE    --Esc-->    leave     PLAYING  --Esc-->  OVER
+OVER     --Enter or Esc-->     TITLE
 ```
 
-`on_key` (`MAIN.C:116`) decides what a key does in each state; `run_steps`
-(`MAIN.C:158`) runs the frame's steps and moves to OVER when a step
-reports a hit. The world reports what happened in a step as bits
+`on_key` (`MAIN.C:131`) decides what a key does in each state; `run_steps`
+(`MAIN.C:178`) runs the frame's steps, and moves to CRASH when a step
+reports a hit. In the crash the scene stays still, with the craft
+flashing, for as long as the hit tune lasts (`CRASH_STEPS`, 52 steps,
+`MAIN.C:65`), so the player sees what hit them; Enter waits, and Esc
+goes straight to game over. P goes through one function, `set_paused`
+(`MAIN.C:123`), which holds the world and tells SOUND.C to hold the tune
+too. The world reports what happened in a step as bits
 (`world_events`): a cell, a faster lane, a hit. They are read after
 every step, not once a frame: with 3 steps in a frame, a cell collected
 in the first would otherwise be missed.
 
 **Outside the steps.** When a run ends with a new best, `run_over`
-(`MAIN.C:94`) only marks it, and `keep_best` (`MAIN.C:107`) writes the
-file after the frame's steps (`MAIN.C:231`). A slow disk then delays one
+(`MAIN.C:101`) only marks it, and `keep_best` (`MAIN.C:114`) writes the
+file after the frame's steps (`MAIN.C:254`). A slow disk then delays one
 frame, not the world in the middle of a step.
 
 **Exercises.**
@@ -260,8 +376,8 @@ frame, not the world in the middle of a step.
 1. Change `MAX_STEPS` to 1 and run the game as a 386 (F7, *Runs as*, in a
    project copy). Why does the game now run slower than the clock? Then
    set it to 50 and press P for ten seconds: why does the world not jump
-   ahead when the pause ends (`MAIN.C:225`)?
-2. Add a fourth state, READY, between the title and a run: "Get ready"
+   ahead when the pause ends (`MAIN.C:248`)?
+2. Add another state, READY, between the title and a run: "Get ready"
    for one second, then PLAYING. Draw it with the playing screen and a
    line of words; which functions change?
 
@@ -282,8 +398,8 @@ Rocks and cells appear at `FAR_Z` = 1024 and come nearer each step; past
 
 **Easing.** The keys do not set the craft's speed; they set the speed it
 moves towards, 2 units a step one way or the other, or 0, by 0.5 a step
-(`ease`, `WORLD.C:89`). A key held for 4 steps and then let go
-(`WORLD.C:81`):
+(`ease`, `WORLD.C:83`). A key held for 4 steps and then let go
+(`WORLD.C:75`):
 
 | step | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -292,12 +408,13 @@ moves towards, 2 units a step one way or the other, or 0, by 0.5 a step
 
 Full speed in 4 steps (56 ms), then a glide of 3 units. Small, quick
 changes of speed feel smooth; a tap still moves it a little. At the
-lane's edge the speed is set to 0 (`move`, `WORLD.C:107`), so the
+lane's edge the speed is set to 0 (`move`, `WORLD.C:101`), so the
 opposite arrow moves the craft away at once.
 
-**Rows and levels.** Objects come in rows: `row_new` (`WORLD.C:231`)
-makes a row every `interval` steps, of `per_row` objects. The level
-table (`WORLD.C:43` to `WORLD.C:51`) has a new level every 600 steps
+**Rows and levels.** Objects come in rows: `row_new` (`WORLD.C:235`)
+makes a row every `interval` steps, of `per_row` objects: it moves the
+corridor, then places each object. The level
+table (`WORLD.C:37` to `WORLD.C:45`) has a new level every 600 steps
 (8.4 seconds):
 
 | Level | From step | Speed (units a step) | Row every (steps) | Objects a row | Rows apart (units) |
@@ -317,15 +434,27 @@ level). The smallest gap is 132 units, which at the top speed of 11
 takes 12 steps to close: **rows reach the craft at least 12 steps
 apart.** That number carries the fairness argument.
 
+**Hit boxes smaller than pictures.** A rock's picture (section 5) is
+square, but the rock in it is round: about a third of the square is
+sky, most of it in the corners. If the squares collided, a rock could
+end a run with a corner that shows only stars. So collision uses
+smaller boxes (`WORLD.H:59` to `WORLD.H:66`, `hit_size` at
+`WORLD.C:124`): the middle three quarters of a rock (6, 12 and 18 units
+for pictures of 8, 16 and 24 units), and 12 by 6 units of the craft's 16
+by 8, inside its wing tips. Nearly every game does this: a near miss
+that looks like a miss should be one. A cell is collected with its
+whole picture: forgiving the other way. The fairness argument below is
+worked out with these boxes.
+
 **The free column.** Every row leaves a column of the lane free from
 top to bottom: the corridor, 24 units wide (the craft's 16 and 4 on each
 side), with no rock's picture in it. Each row moves its middle by a
-random -8 to +8 units (`WORLD.C:236`). A rock's middle is picked from
-the whole units left and right of the corridor; the comment at
-`WORLD.C:223` works one example (corridor at 20, a medium rock: 65
+random -8 to +8 units (`corridor_move`, `WORLD.C:208`). A rock's middle
+is picked from the whole units left and right of the corridor (`rock_x`,
+`WORLD.C:221`); the comment above it, at `WORLD.C:213`, works one example (corridor at 20, a medium rock: 65
 places on the left, 25 on the right, one number from 0 to 89).
 
-**The fairness argument** (`WORLD.C:191` to `WORLD.C:222`). First, where
+**The fairness argument** (`WORLD.C:178` to `WORLD.C:205`). First, where
 the craft is safe. A rock w wide has its middle at least 12 + w/2 from
 the corridor's middle; its hit box is 3w/4 wide, so the box's edge is at
 least 12 + w/8 away (13 units for a small rock). The craft's hit box
@@ -361,7 +490,7 @@ way, not of an easy one (see section 11).
 a step. A test for "within 1 unit of the craft's depth" would let most
 rocks jump past unseen. So an object is tested in the one step in which
 it crosses the craft's depth: at or beyond it before, nearer after
-(`WORLD.C:171`):
+(`WORLD.C:158`):
 
 ```c
 crossing = o.z >= CRAFT_Z && o.z - speed < CRAFT_Z;
@@ -370,23 +499,23 @@ crossing = o.z >= CRAFT_Z && o.z - speed < CRAFT_Z;
 Every object crosses exactly once, so every one is tested once, at any
 speed. The test itself compares the two hit boxes, twice the distance
 against the whole widths so nothing is divided (`touches`,
-`WORLD.C:142`; `WORLD.C:147`). Just touching is not a hit. The craft
-moves before the objects are tested (`world_step`, `WORLD.C:287`), so a
+`WORLD.C:135`; `WORLD.C:140`). Just touching is not a hit. The craft
+moves before the objects are tested (`world_step`, `WORLD.C:271`), so a
 rock that touches only where the craft has just moved to does hit.
 
 **The queue.** The objects are a plain array, nearest first. A new row
-joins at the back; each step `objects_step` (`WORLD.C:166`) rewrites
+joins at the back; each step `objects_step` (`WORLD.C:153`) rewrites
 the array in place, copying down the objects that stay and leaving out
 those past `NEAR_Z` and the cells collected. Every object starts at the
 same depth and moves at the same speed, so one made later is always
 farther away: **the array stays sorted with no sorting.** Drawing needs
-far to near, so `world_object(0)` (`WORLD.C:318`) is the last of the
+far to near, so `world_farthest(0)` (`WORLD.C:301`) is the last of the
 array, the farthest. In play at most 32 objects are in flight (8 rows of
 4 at the top levels); the array has 96 places.
 
 **Score.** Each step survived is worth the level's number plus 1 (1 at
-the start, 8 at the top) (`WORLD.C:304`); a cell is worth `CELL_SCORE`,
-50, added only if no rock hit in the same step (`WORLD.C:185`). The
+the start, 8 at the top) (`WORLD.C:288`); a cell is worth `CELL_SCORE`,
+50, added only if no rock hit in the same step (`WORLD.C:172`). The
 score is a `long`, 32 bits in DJGPP: about 35 days of one run.
 
 **Exercises.**
@@ -400,25 +529,26 @@ score is a `long`, 32 bits in DJGPP: about 35 days of one run.
    the shield instead of ending the run. Which event bit do you add, and
    what does MAIN.C play for it?
 3. A different level table: slower and longer, or 12 levels. Work out
-   the least distance between rows and the steps it gives at the top
-   speed. If it is under 11, the fairness argument breaks: `t_rules.c`
-   should tell you.
+   the least number of steps between two rows reaching the craft (the
+   gap between rows divided by the speed). If it is under 11, the
+   fairness argument breaks: `t_rules.c` checks that it is at least 12,
+   and should tell you.
 
 
 ## 5. PALETTE.C and SPRITES.C: colours and pictures
 
 **Ramps.** In 256-colour mode a pixel is an index into a table of 256
 colours, which the program fills (`gfx_palette`). Starlane designs 32
-colours and gives each one 8 times, at 8 levels of distance, each level
+colours and gives each one 8 times, in 8 shades of distance, each shade
 an eighth of the way nearer the sky's colour (`PALETTE.C:87`):
 
 ```c
-rgb[k] = from + (sky - from) * n / LEVELS;
+rgb[k] = from + (sky - from) * n / SHADES;
 ```
 
-Colour c at level n is index c + 32n. So fading a rock with distance is
+Colour c in shade n is index c + 32n. So fading a rock with distance is
 adding 32n to every index of its picture: one addition a pixel, and no
-colour ever runs into another's entries (level 7 of colour 31 is 255,
+colour ever runs into another's entries (shade 7 of colour 31 is 255,
 the last index). Inside the 32 there are shorter ramps for shading: six
 greys for the rocks, five metals for the craft, five fire colours, four
 for the cells, three golds.
@@ -431,16 +561,8 @@ filling one entry of an array by its index. Each picture is drawn at its
 size at the craft's depth, so there it is 1:1: the craft is 32 by 16,
 the rocks 16, 32 and 48 square, the cell 16.
 
-**Hit boxes smaller than pictures.** A rock's picture is square, but the
-rock in it is round: about a third of the square is sky, most of it in
-the corners. If the squares collided, a rock could end a run with a
-corner that shows only stars. So `WORLD.C` tests smaller boxes
-(`WORLD.H:59` to `WORLD.H:66`, `hit_size` at `WORLD.C:130`): the middle
-three quarters of a rock (6, 12 and 18 units for pictures of 8, 16 and
-24), and 12 by 6 units of the craft's 16 by 8, inside its wing tips.
-Nearly every game does this: a near miss that looks like a miss should
-be one. A cell is collected with its whole picture: forgiving the other
-way.
+The pictures are larger than the boxes collision uses: lesson 4 says
+why ("Hit boxes").
 
 **Exercises.**
 
@@ -458,7 +580,7 @@ way.
 `CENTRE_X + x * F / z` across and `CENTRE_Y - y * F / z` down, and a
 thing w wide is drawn `w * F / z` pixels wide: the wireframe cube's
 `FOV * x / z`, with whole numbers, used for size as well as place
-(`project`, `DRAW.C:97`; `DRAW.C:102`, `DRAW.C:106`). F, `FOCAL`, is
+(`project`, `DRAW.C:104`; `DRAW.C:109`, `DRAW.C:113`). F, `FOCAL`, is
 128. At the craft's depth:
 
 ```
@@ -473,11 +595,11 @@ that at `FAR_Z` and 4 times at `NEAR_Z`.
 under its middle. The middle of screen pixel i of a box b.w wide is at
 (i + 1/2) x w / b.w in a picture w wide: the place moves by the same
 step, w / b.w, from one screen pixel to the next. So the loop only adds
-(`DRAW.C:172` to `DRAW.C:183`):
+(`DRAW.C:179` to `DRAW.C:191`):
 
 ```c
-for (; dst < end; dst++, u += step_u) {                 /* DRAW.C:177 */
-    unsigned char colour = ink[src[u >> FRAC] & 127];   /* DRAW.C:180 */
+for (; dst < end; dst++, u += step_u) {                 /* DRAW.C:184 */
+    unsigned char colour = ink[src[u >> FRAC] & 127];   /* DRAW.C:187 */
     if (colour)                                         /* 0: see-through */
         *dst = (unsigned char)(colour + dim);
 }
@@ -487,7 +609,7 @@ for (; dst < end; dst++, u += step_u) {                 /* DRAW.C:177 */
 2^24 to a picture pixel. The step, w / b.w, rarely comes out even, and
 its error is added once for every screen pixel of the box. Starlane
 rounds the step up, and the half step it starts from
-(`DRAW.C:162` to `DRAW.C:169`):
+(`DRAW.C:169` to `DRAW.C:176`):
 
 ```c
 step_u = (((int32_t)s->w << FRAC) + b.w - 1) / b.w;     /* rounded up */
@@ -502,23 +624,28 @@ screen pixel 3's middle is at 3.5 x 48 / 7 = 24 exactly, picture pixel
 a pixel, and an exact place that is not on a border is at least
 1 / (2 b.w) from one, so for any box up to 2896 pixels wide every pixel
 is the exact one, and the last read is inside the picture. With 16 bits
-of fraction this holds only up to 181 pixels. `tests/t_scale.c` checks
-every pixel of many sizes against the exact sum, worked out with whole
-numbers: column `(2i + 1) * w / (2 * b.w)`.
+of fraction this holds only up to 181 pixels. The proof stops at 2896,
+and `project` can give boxes up to 3072 (a large rock 1 unit away); past
+the proof, `tests/t_scale.c` tries every length from 1 to 4324, for
+every size of picture Starlane has, and finds every pixel exact. It also
+checks many sizes of the real pictures against the exact sum, worked out
+with whole numbers: column `(2i + 1) * w / (2 * b.w)`. One more limit:
+u can reach a picture's width and a half times 2^24, which must fit in
+31 bits, so pictures must be under 86 pixels; the largest is 48.
 
 **Clipping before the loop.** The box may be partly off the screen. Rather
 than ask "is this pixel on the screen?" for every pixel, `sprite_draw`
-works out once which columns and rows are on it (`DRAW.C:153` to
-`DRAW.C:155`), starts u and v at the first of them, and the loops then
+works out once which columns and rows are on it (`DRAW.C:160` to
+`DRAW.C:162`), starts u and v at the first of them, and the loops then
 touch only those. The inner loop is 13 instructions for a painted pixel
 and 11 for a see-through one in DJGPP's `-O2` output: no multiply, no
 divide, no call, no test of the edges.
 
 **The painter's order, with no sorting.** Far things are drawn first and
-near ones over them. `scene_draw` (`HUD.C:63`) goes once from
-`world_object(0)`, the farthest, to the nearest, which the queue already
+near ones over them. `scene_draw` (`HUD.C:66`) goes once from
+`world_farthest(0)`, the farthest, to the nearest, which the queue already
 keeps in order (section 4), and draws the craft when it reaches the
-first object nearer than the craft (`HUD.C:69`): a rock that has flown
+first object nearer than the craft (`HUD.C:72`): a rock that has flown
 past the craft is drawn over it.
 
 **The cost of a frame.** Every frame clears 64000 bytes, draws up to 128
@@ -528,8 +655,9 @@ Task 3 measured an average of about 3500 sprite pixels a frame, and the
 reviewer's simulation of 2.88 million frames over all levels a largest
 frame of about 77,000, with 30,000 or more in 0.09% of frames: rare, and
 it comes from a large rock passing close, whose picture is up to 192
-pixels square at `NEAR_Z`. Whether those frames drop below 35 a second
-as a 486 is for the real DOS run to show (`TESTING.md`, step 19).
+pixels square at `NEAR_Z`. In the real run in DOSBox-X, as a 486
+Starlane held 14 ms a frame (70 a second, the VGA's own rate) and as a
+386 28 ms (35 a second).
 
 **Exercises.**
 
@@ -562,7 +690,7 @@ and gold for the best. Every other word is the layer's `gfx_text`.
 in screen pixels (a heads-up display stays put while the world moves),
 the speed bar, and the title and game-over screens. The frame-time
 readout (F) covers the top 10 rows, so the score starts at row 12. The
-"Sound on" and "Sound off" note is at row 188 (`draw_note`, `HUD.C:204`),
+"Sound on" and "Sound off" note is at row 188 (`draw_note`, `HUD.C:223`),
 below the craft's lowest place (rows 172 to 187) and above the speed
 bar (197 to 199), so it hides nothing that matters.
 
@@ -582,7 +710,7 @@ speaker: the cone is pushed out while the output is high and falls back
 while it is low, so 440 pushes a second are a 440 Hz tone.
 
 **The divisor arithmetic.** For a frequency f the divisor is
-1,193,182 / f, rounded (`sound_divisor`, `SOUND.C:112`; `SOUND.C:117`):
+1,193,182 / f, rounded (`sound_divisor`, `SOUND.C:101`; `SOUND.C:106`):
 
 ```
 440 Hz:   1193182 / 440 = 2711.8, rounded: 2712   (plays 439.96 Hz)
@@ -594,47 +722,50 @@ count under 2 does not work in mode 3. A frequency without a count from
 2 to 65535 is refused, and played as a rest.
 
 **Ports 43h, 42h and 61h.** The processor talks to the timer through
-ports, read with IN and written with OUT. `spk_freq` (`SOUND.C:322`):
+ports, read with IN and written with OUT. `spk_freq` (`SOUND.C:275`):
 
 ```c
-spk_out(0x43, 0xb6);              /* SOUND.C:328: channel 2, low then high, mode 3 */
+spk_out(0x43, 0xb6);              /* SOUND.C:279: channel 2, low then high, mode 3 */
 spk_out(0x42, (int)(d & 0xff));   /* the divisor's low byte */
 spk_out(0x42, (int)(d >> 8));     /* ...and its high byte */
-spk_out(0x61, spk_in(0x61) | 3);  /* SOUND.C:331: gate and speaker on */
+spk_out(0x61, spk_in(0x61) | 3);  /* SOUND.C:282: gate and speaker on */
 ```
 
 B6h is 10 11 011 0 in binary: channel 2, low byte then high byte, mode
 3, binary counting. Port 61h is a set of switches: bit 0 lets channel 2
 count, bit 1 joins it to the speaker. Its other bits do other jobs, so
 it is read first and only bits 0 and 1 changed; `spk_off`
-(`SOUND.C:335`) clears them. `spk_out` and `spk_in` are the processor's
-OUT and IN on DOS, nothing through SDL3, and in the Linux tests they
-write down each port write, so a test checks the very sequence the
-hardware gets.
+(`SOUND.C:286`) clears them. `spk_out` and `spk_in` are the processor's
+OUT and IN on DOS and nothing through SDL3; in the Linux tests they are
+`tests/SPKHOST.C`, which SOUND.C includes in place of the ports and
+which writes down each port write, so a test checks the very sequence
+the hardware gets. Which of the three a build gets is chosen once, by
+name, at `SOUND.C:77` (section 0, `#if`). The tunes themselves are data,
+in `TUNES.C`: each note a frequency and a number of steps.
 
 **Tunes driven by the game's steps.** A tune is a list of notes, each a
-frequency and a number of world steps. `sound_step` (`SOUND.C:145`) is
+frequency and a number of world steps. `sound_step` (`SOUND.C:134`) is
 called once a step and moves the tune on: no delay loop anywhere, so
 the game never stops to play a note, and tunes keep time on any PC. A
 tune can start in the middle of a step (a cell) or between frames
-(Enter); `sound_play` marks it as just started (`SOUND.C:139`) and the
-next `sound_step` only clears the mark (`SOUND.C:150`), so every note
+(Enter); `sound_play` marks it as just started (`SOUND.C:128`) and the
+next `sound_step` only clears the mark (`SOUND.C:137`), so every note
 lasts all of its steps, whoever started it. Without that, the title's
 one-step tick was silenced at once.
 
 **Silence on every way out.** A speaker switched on stays on after the
 program has ended. So `sound_done` switches it off, and runs at every
 way out: at the end of `main`; at exit, because `sound_init` gives it to
-`atexit` (`SOUND.C:243`); and on Ctrl+C or a crash, through a signal
-handler (`on_signal`, `SOUND.C:218`) that silences the speaker and then
+`atexit` (`SOUND.C:231`); and on Ctrl+C or a crash, through a signal
+handler (`on_signal`, `SOUND.C:206`) that silences the speaker and then
 hands the signal to the layer's handler, which puts the screen back. A
-signal that was ignored before stays ignored (`SOUND.C:226`). Through
+signal that was ignored before stays ignored (`SOUND.C:214`). Through
 SDL3 Starlane is silent: SDL3 plays sound through a sound card, from
 samples the program works out, which is a different lesson.
 
 **Exercises.**
 
-1. A tune of your own: write one for a new best in `tunes[]` (`SOUND.C`),
+1. A tune of your own: write one for a new best in `tunes[]` (`TUNES.C`),
    and play it in `run_over` when `new_best` is 1. Keep its first note
    one no other tune starts with (`t_events.c` relies on that).
 2. Make the hit tune fall by quarter-tones instead of semitones: 25
@@ -708,18 +839,25 @@ Three ideas make the game testable:
   step, so a test can hold right for 12 steps from step 380 and see the
   craft dodge that rock. For the whole program, the test back end plays
   keys from a script: `gfxhost_keys("2:enter 102:esc 120:esc 122:esc")`
-  (`tests/t_main.c:122`) presses Enter in frame 2, and so on.
+  (`tests/t_main.c:132`) presses Enter in frame 2, and so on.
 - **The host back end.** `tests/GFXHOST.C`, DOSDev's stand-in for the
   layer's hardware, draws into memory and keeps every frame, with a
   clock that moves exactly 16 ms a frame. `run.sh` swaps it into a copy
   of `GFX.C`, so `MAIN.C` runs unchanged and a test reads the pixels.
+  `tests/SPKHOST.C` does the same for the speaker: SOUND.C includes it in
+  the test build, and it writes down every note and every port write.
 
 Some tests include a game file (`#include "../WORLD.C"`, through
 `tests/world.h`) to reach its static variables: put one rock exactly
 where a test wants it. Others steer: `tests/t_fair.c` plays 300 runs to
-the top speed with only the arrows, following the corridor, and is never
-hit; `tests/t_rules.c` checks the generator over 1000 seeds of 20000
-steps.
+the top speed with only the arrows, twice: down the middle of the
+corridor, and 5 units out, near the window's edge, which would be hit if
+the hit boxes were as large as the pictures; it is never hit.
+`tests/t_rules.c` checks the generator over 1000 seeds of 20000 steps.
+
+`tests/package.sh` is separate: `make package` runs it, to check the
+package it has just made, and it is not part of `make test`, so a test
+you add fails or passes for its own reason only.
 
 **To add a test:** write `tests/t_name.c` with a `main` that makes its
 checks and returns `check_done()`; add a `test_c t_name FILES` line to
@@ -785,15 +923,26 @@ while the comment said it was kept; a one-step tune started by a key
 lost its only step; and the first player written for `t_fair.c`, which
 chose gaps from the rocks alone and ignored the corridor, was hit in a
 few runs of a thousand, which is how section 4's "a way, not an easy
-one" was found.
+one" was found. The final review found more of the same kind: the
+corridor-following player claimed it would catch hit boxes larger than
+the rule allows, but down the middle of the corridor it could not (hence
+its second pass, at the edge); the game-over screen replaced the scene
+in the same frame as the hit, so the player never saw what hit them
+(hence the crash state); and the source in the package could not build
+its own package, because its changelog had another name there. Each was
+a claim nobody had made fail.
 
 
 ## 12. Glossary
 
 - **back end**: the part of the layer that reaches the screen: the PC's
   VGA hardware, or SDL3. Chosen by `GFX` in the Makefile.
+- **bit operators**: `&` (and), `|` (or), `<<` and `>>` (shift left and
+  right), working on each bit of a number (section 0).
 - **bank** (time bank): the milliseconds measured but not yet spent on
   world steps (`MAIN.C`).
+- **cast**: a type in brackets before a value, converting it:
+  `(int64_t)a`.
 - **check value**: a number worked out from data and stored with it, to
   tell if the data was changed (`SAVE.C`).
 - **clipping**: working out which part of a picture is on the screen,
@@ -802,32 +951,55 @@ one" was found.
   its **window** is where the craft's middle is safe (`WORLD.C`).
 - **crossing**: the one step in which an object passes the craft's depth,
   when it is tested for a hit.
+- **crash**: the state between a hit and game over: the scene still, the
+  craft flashing, for the hit tune's 52 steps (`MAIN.C`).
 - **divisor**: the count the timer chip counts down from; 1,193,182 /
   divisor is the tone's frequency.
 - **DPMI server**: a program (CWSDPMI) that lets a 32-bit DJGPP program
   run in DOS.
 - **easing**: changing a speed a little each step towards the one
   wanted, instead of at once.
+- **enum**: names for a run of whole numbers: `enum { TITLE, PLAYING,
+  ... }`.
+- **exact-width types**: `int32_t`, `int64_t`, `uint32_t` and the like
+  from `<stdint.h>`: integers of a size that is written in their name.
 - **fixed point**: fractions kept as whole numbers of a fixed small
   part; here 1/256 (`FIXED.H`).
 - **fixed step**: a step of game time that is always the same length,
   14 ms here, whatever the frame rate.
 - **frame**: one picture drawn and shown; the loop goes round once a
   frame.
+- **header guard**: `#ifndef NAME` / `#define NAME` ... `#endif` round a
+  header, so that including it twice does no harm.
 - **hit box**: the rectangle collision uses, smaller than the picture.
+- **`#if`**: a line for the compiler's first pass, the preprocessor:
+  keep or skip the lines up to `#endif`, so one source makes several
+  builds.
 - **ink**: a sprite's table from character to palette index.
+- **level**: one of the lane's eight speeds (`WORLD.C`). Not a shade.
 - **overlay**: in DOSDev, the folder where what a program writes on E:
   goes, so E: itself is never changed.
 - **painter's order**: drawing far things first so near ones cover them.
 - **palette**: the table of 256 colours a pixel's index points into.
+- **pointer**: a variable holding where another one is: `*p` is that
+  other variable, `p->x` a field of the struct it points to.
 - **port**: a numbered place the processor reads and writes to talk to a
   chip (IN and OUT).
 - **seed**: the number a random number generator starts from.
+- **shade**: one of the palette's eight copies of each colour, each a
+  step nearer the sky (`PALETTE.C`): far things are drawn in far shades.
 - **signal**: the way C tells a program of Ctrl+C or a crash, so it can
   put things back before it ends.
 - **sprite**: a small picture drawn on top of the scene.
-- **state** (of the game): the screen it is on: title, playing, game
-  over. (Of a generator: the number it works the next from.)
+- **state** (of the game): the screen it is on: title, playing, the
+  crash, game over. (Of a generator: the number it works the next from.)
+- **static**: at the top of a file, seen only in that file; inside a
+  function, made once and kept between calls. **static inline**: a small
+  function in a header, private to each file that includes it.
 - **step** (of a sprite loop): how far the place in the picture moves for
   each screen pixel.
+- **struct**: several values kept together as one, each with a name.
+- **switch**: choosing one of several branches by a value, `case` by
+  `case`.
+- **typedef**: a new name for a type: `typedef int32_t Fixed;`.
 - **xorshift**: a random number generator of shifts and exclusive-ors.

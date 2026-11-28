@@ -46,9 +46,12 @@ each step marked **Note**; the list of what to send back is at the end.
 11. Press M: "Sound off" shows for a second near the bottom, below the
     craft even when the craft is at the bottom of the lane, and the game
     is silent. M again: "Sound on".
-12. Let a rock hit you: a falling tone, then GAME OVER with the score,
-    NEW BEST (the first time), and the best. Enter goes to the title,
-    which now shows the best.
+12. Let a rock hit you: a falling tone, and for as long as it lasts
+    (about three quarters of a second) the scene stays still with the
+    craft flashing, so you can see the rock that hit it; Enter does
+    nothing then. Then GAME OVER with the score, NEW BEST (the first
+    time), and the best. Enter goes to the title, which now shows the
+    best. **Note:** did the hit look like a hit?
 13. Press Esc during a run: it ends the run, as a hit would. Esc twice
     more leaves the game; nothing is left sounding.
 14. Press Ctrl+C during a run, while a tone sounds: the game ends, DOS is

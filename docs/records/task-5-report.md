@@ -295,3 +295,102 @@ the function names against the source, after the last edit.
   run again afterwards.
 - Commit trailers use the session's lines ("Claude Opus 5.5"), as tasks
   3 and 4 did, not RULES.md's.
+
+## Final fix pass
+
+The whole-project review at bde8b20 (docs/records/final-review.md): five
+Important, five Minor and five readability items, all fixed. Commits,
+after 5b8a3b3 (the review): 35373b5 (Important and Minor), five
+readability commits, one per item (59a62a8, a1909a4, ba58019, 62f1e63,
+2eb2f59), 460ce0b (the tour and TESTING.md for the final code), and the
+commit that rebuilds dist/ and adds this section. None amended, none
+pushed.
+
+Results: `make test` **283 passed, 0 failed**; `make package` then
+package.sh **29 passed, 0 failed**. Cross builds clean: hardware
+347902 bytes, SDL3 2007669 bytes. `starlane-0.1.ddev` is 213436 bytes,
+58 files unpacked (SHA-256 03bbe784...ecccab). DOSDev's `inspect`,
+`check` ("nothing to fix") and, in a scratch home, `add` all accept it.
+
+1. **Fixed.** A new state, CRASH: after a hit the scene stays still with
+   the craft flashing (4 beats shown, 4 hidden) for `CRASH_STEPS`, 52
+   steps, as long as the hit tune; Enter does nothing, and Esc goes
+   straight to game over; Esc during a run still goes straight there.
+   Tests first: t_events checks 51 steps of CRASH after the hit step,
+   OVER on the 52nd, CRASH_STEPS equal to the tune's length, and the
+   keys; t_main finds GAME OVER in the 1666-point run and checks that 30
+   frames before it the speed bar shows and GAME OVER does not, and that
+   the craft is drawn in some crash frames and not in others. The stars
+   stop during the crash.
+2. **Fixed.** The changelog is CHANGES.md everywhere (git mv), so the
+   shipped source reads its own version. package.sh now copies the
+   packaged source, runs `make test` in the copy, and, with the cross
+   compiler, `make package` there, which must give the same package byte
+   for byte: it does. (An environment variable stops the copy's
+   package.sh doing the same again.)
+3. **Fixed.** `make test` runs only tests/run.sh; package.sh runs from
+   `make package`. The tour says so.
+4. **Fixed.** t_fair.c plays every run twice: down the middle, and 5
+   units out (right in one run, left in the next, the other side where
+   the lane ends). The second pass is never hit, and stays 3 to 7 units
+   from the middle. With hit boxes as large as the pictures I confirmed
+   by a temporary build that the second pass is hit (and the first is
+   not, as the review said). The header says what each pass proves.
+5. **Fixed.** TOUR.md section 0, "The C you will meet": an example from
+   the code, with its line, for #include and header guards, #if builds,
+   struct, typedef, enum, pointers (`*bank`, `const Input *in`), static
+   at file level and in a function, static inline, casts and the
+   exact-width types, switch, and the bit operators; the glossary has
+   those terms (and crash, shade, level). Hit boxes are now explained in
+   lesson 4, before the fairness argument; lesson 5 points to it.
+6. **Fixed.** DRAW.C: pictures must be under 86 pixels (u reaches 1.5 w
+   2^24), not 128; what holds past the proof's 2896 is said. t_scale.c
+   now draws strips 8, 10, 16, 32 and 48 pixels long at every length
+   from 1 to 4324, across and down, and every pixel is exact (the first
+   failing length is 4325, for 32). Making t_scale's reference loop skip
+   off-screen pixels took the whole file from 8 s to under 1 s.
+7. **Fixed.** Lesson 2: the bias is about 1 in 4.3 million, a second
+   draw once in 14.5 million. Lesson 8: 25 notes by quarter-tones.
+8. **Fixed.** t_rules.c measures the steps between rows reaching the
+   craft, at every level, and checks they are at least 12 (measured: 12,
+   rows at least 132 units apart). A table with a faster top speed and
+   too short an interval now fails it.
+9. **Fixed.** STARLANE.TXT: the Sound paragraph reflowed; the best score
+   at ~/DOSDev/overlay/E/BIN/STARLANE.SAV, kept when the package is
+   removed and found again when it is added; a whole STARLANE.TMP beside
+   a missing save is used. Also the crash, and the real DOS frame times.
+10. **Fixed:** DESIGN.md's sentence, the Makefile's comment, README's
+    "energy cells", SOUND.C's long line, "except in a run".
+11. **Fixed.** SPEAKER_NONE, SPEAKER_PORTS, SPEAKER_RECORDED, chosen
+    once; the recorder is tests/SPKHOST.C with tests/SPKHOST.H (SOUND.C
+    includes it in the test build; the C99 check now has -I tests); the
+    tunes moved to TUNES.C, a file of data with a short lesson of its
+    own. SOUND.C is 290 lines.
+12. **Fixed.** LEVELS is SHADES and depth_dim's level a shade, in the
+    code, comments, tests and tour.
+13. **Fixed.** world_object is world_farthest; WORLD.H says the order
+    once.
+14. **Fixed.** row_new is corridor_move, rock_x (with the worked example
+    above it) and a short row_new; the random numbers are drawn in the
+    same order, so seed 1 is still hit at step 402 and every replay is
+    unchanged. WORLD.C is 306 lines (about 300).
+15. **Fixed.** One `static int paused` in MAIN.C and `set_paused`, which
+    also tells SOUND.C; on_key takes no pointer. HUD.C's `best_draw`
+    draws the label and number once, with LABEL_W named. The only
+    difference: Esc while paused now calls `sound_pause(0)` before the
+    hit tune replaces the note, which sounds nothing that lasts.
+
+The readability commits changed no test but names and the one call that
+lost its pointer argument, and the count stayed at 283 through all five.
+
+The tour's line numbers are now those of 2eb2f59, the last commit that
+changed the source; every reference was printed against its line after
+the last edit. The tour, the manual and TESTING.md quote the real DOS
+results the controller gave: 14 ms a frame as a 486, 28 ms as a 386, the
+same score at the same moment; the save written with CR LF and read
+back; the package added to DOSDev 0.17, listed under Games, and STARLANE
+starting from the Workbench.
+
+Still for a real run: how the crash looks and feels, the new hit boxes,
+the tick, and the note and the bar at the bottom of the screen.
+tests/t_draw.c stays at 324 lines.

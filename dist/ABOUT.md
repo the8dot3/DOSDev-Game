@@ -1,8 +1,8 @@
 # Starlane 0.1, built
 
 This is the built package of Starlane 0.1, made by `make package` from
-this repository: the source as of commit fefdfda, the commit before the
-one that added this folder.
+this repository: the source as of commit 460ce0b, the commit before the
+one that last updated this folder.
 
 - `starlane-0.1.ddev`: the package for DOSDev. In DOSDev: Modules > Add
   a package, pick this file, then type `STARLANE` in the Workbench, or

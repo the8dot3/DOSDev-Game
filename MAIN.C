@@ -74,6 +74,7 @@ static int crash_left;                   /* steps of the crash still to come */
 /* The best score, where it is kept, and whether the last run beat it. */
 static long best;
 static int new_best, store_due;          /* store_due: best not yet written */
+static int paused;                       /* 1 while P holds a run still */
 static char save_file[260];
 
 /* The step bank. ms is the time since the last frame. It goes into the
@@ -117,9 +118,17 @@ static void keep_best(void)
     store_due = 0;
 }
 
+/* Pause or go on: the world (no time is banked while paused) and the
+ * tune wait together. */
+static void set_paused(int on)
+{
+    paused = on;
+    sound_pause(on);
+}
+
 /* What a key pressed does, which depends on the state we are in.
  * Returns the state to be in next. */
-static int on_key(int state, int key, int *paused)
+static int on_key(int state, int key)
 {
     switch (state) {
     case TITLE:
@@ -127,7 +136,7 @@ static int on_key(int state, int key, int *paused)
             /* A new run. Its seed is the clock: each run differs, and
              * a test can still give the world a seed of its own. */
             world_start((unsigned)gfx_ms());
-            *paused = 0;
+            set_paused(0);
             sound_play(tunes[TUNE_TICK]);
             return PLAYING;
         }
@@ -136,9 +145,9 @@ static int on_key(int state, int key, int *paused)
         break;
     case PLAYING:
         if (key == 'P')
-            sound_pause(*paused = !*paused);   /* the tune waits too */
+            set_paused(!paused);
         if (key == GFX_ESC) {
-            *paused = 0;
+            set_paused(0);
             run_over();
             return OVER;
         }
@@ -194,14 +203,14 @@ static int run_steps(int state, int steps, const Input *in)
 
 int main(int argc, char *argv[])   /* in this form: SDL3 needs it */
 {
-    int state = TITLE, paused = 0, readout = 0, steps, key;
+    int state = TITLE, readout = 0, steps, key;
     unsigned long bank = 0, last, now, note_until = 0;
     Input in;
 
     /* The best score, from STARLANE.SAV beside the program. */
     save_path(save_file, sizeof save_file, argc > 0 && argv ? argv[0] : 0);
     best = save_load(save_file);
-    new_best = store_due = 0;
+    new_best = store_due = paused = 0;
 
     /* Set up: 320x200 in 256 colours (depth 8), the palette and the
      * stars; then the speaker, after the screen (SOUND.C says why). */
@@ -223,7 +232,7 @@ int main(int argc, char *argv[])   /* in this form: SDL3 needs it */
                 sound_on(!sound_enabled());
                 note_until = gfx_ms() + NOTE_MS;
             } else {
-                state = on_key(state, key, &paused);
+                state = on_key(state, key);
             }
         }
         if (state == LEAVE)

@@ -118,13 +118,22 @@ static void words(int y, const char *text, int colour)
     gfx_text(x, y, text, colour);
 }
 
-/* "BEST" and the number, centred, at row y. */
-static void best_line(const Canvas *c, int y, long best)
+/* The best score with its label: "BEST" in gold with a shadow, then the
+ * number, left edge at x. The label is LABEL_W wide with its space, and
+ * sits a row lower than the digits' top, as the digits' first row is
+ * their lightest. */
+#define LABEL_W 40
+static void best_draw(const Canvas *c, int x, int y, long best)
 {
-    int w = 40 + number_width(best, 1), x = (gfx_width - w) / 2;
     gfx_text(x + 1, y + 2, "BEST", C_SHADOW);
     gfx_text(x, y + 1, "BEST", C_GOLD3);
-    number_draw(c, x + 40, y, best, 1, font_gold);
+    number_draw(c, x + LABEL_W, y, best, 1, font_gold);
+}
+
+/* ...centred, at row y. */
+static void best_line(const Canvas *c, int y, long best)
+{
+    best_draw(c, (gfx_width - LABEL_W - number_width(best, 1)) / 2, y, best);
 }
 
 /* A clear sky: one memset for all 64000 pixels, then the stars. */
@@ -172,12 +181,9 @@ static void level_bar(const Canvas *c, int level)
 void draw_playing(long score, long best, int paused)
 {
     Canvas c = sky_draw();
-    int w = number_width(best, 1);
     scene_draw(&c, beats);
     number_draw(&c, 6, HUD_Y, score, 1, font_white);
-    number_draw(&c, gfx_width - 6 - w, HUD_Y, best, 1, font_gold);
-    gfx_text(gfx_width - 6 - w - 39, HUD_Y + 2, "BEST", C_SHADOW);
-    gfx_text(gfx_width - 6 - w - 40, HUD_Y + 1, "BEST", C_GOLD3);
+    best_draw(&c, gfx_width - 6 - LABEL_W - number_width(best, 1), HUD_Y, best);
     level_bar(&c, world_level());
     if (paused) {
         words(88, "PAUSED", C_GOLD3);

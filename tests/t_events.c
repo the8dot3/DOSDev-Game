@@ -150,7 +150,7 @@ int main(void)
         state = run_steps(state, 1, &in);
         CHECK("...and game over comes on the 52nd step", state == OVER);
         CHECK("during the crash Enter does nothing, and Esc goes straight to game over",
-              on_key(CRASH, GFX_ENTER, &ok) == CRASH && on_key(CRASH, GFX_ESC, &ok) == OVER);
+              on_key(CRASH, GFX_ENTER) == CRASH && on_key(CRASH, GFX_ESC) == OVER);
     }
     sound_done();
     return check_done();

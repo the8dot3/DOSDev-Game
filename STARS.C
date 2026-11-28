@@ -10,8 +10,8 @@
  *
  * Positions are Fixed (FIXED.H), so stars move by fractions of a unit
  * and still use whole-number sums. Their colour comes from the palette's
- * levels (PALETTE.C): white, or pale blue for one star in three, at the
- * level of distance DRAW.C's depth_dim gives, so far stars are faint.
+ * shades (PALETTE.C): white, or pale blue for one star in three, in the
+ * shade of distance DRAW.C's depth_dim gives, so far stars are faint.
  */
 #include "RNG.H"
 #include "DRAW.H"

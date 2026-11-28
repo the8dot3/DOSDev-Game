@@ -7,19 +7,19 @@
  * one addition to the index.
  *
  * The layout. Starlane designs 32 colours (the table below, and the
- * names in SPRITES.H). Each is given 8 times, at 8 levels of distance:
+ * names in SPRITES.H). Each is given 8 times, in 8 shades of distance:
  *
- *   index   0 to  31   level 0: the 32 colours as designed
- *   index  32 to  63   level 1: each one an eighth of the way to the sky
- *   index  64 to  95   level 2: two eighths of the way
+ *   index   0 to  31   shade 0: the 32 colours as designed
+ *   index  32 to  63   shade 1: each one an eighth of the way to the sky
+ *   index  64 to  95   shade 2: two eighths of the way
  *   ...
- *   index 224 to 255   level 7: seven eighths of the way: almost gone
+ *   index 224 to 255   shade 7: seven eighths of the way: almost gone
  *
- * So colour c at level n is index c + n * 32, and every colour has a
+ * So colour c in shade n is index c + n * 32, and every colour has a
  * ramp of 8 entries from itself down into the dark of space, 32 apart.
  * A rock far away is drawn with its own picture, each pixel's index
  * plus n * 32: one addition a pixel, and the whole rock fades towards
- * the sky. No colour ever runs into another one's entries: level 7 of
+ * the sky. No colour ever runs into another one's entries: shade 7 of
  * colour 31 is 255, the last index.
  *
  * Ramps inside the 32 work the same way, for shading. ROCK1 to ROCK6
@@ -28,9 +28,9 @@
  * The craft's metal, the engines' fire, the cell's glass and the gold
  * of the title each have a ramp of their own.
  *
- * The stars use the same ramps: a star far away is white at a far level,
+ * The stars use the same ramps: a star far away is white in a far shade,
  * which is a dim grey-blue; near, it is white. That is the space ramp:
- * the levels of C_STAR, from the sky up to white.
+ * the shades of C_STAR, from the sky up to white.
  */
 #define SDL_MAIN_NOIMPL
 #include "GFX.H"
@@ -73,18 +73,18 @@ const unsigned char palette_rgb[COLOURS][3] = {
     {   0,   0,   0 },   /* C_SHADOW: under words, so they read on stars */
 };
 
-/* All 256 entries. Level n is n eighths of the way from the colour to
+/* All 256 entries. Shade n is n eighths of the way from the colour to
  * the sky: colour + (sky - colour) * n / 8, for red, green and blue.
- * The sky's own entries stay the sky at every level. Only 256 of these
+ * The sky's own entries stay the sky in every shade. Only 256 of these
  * sums, once; drawing never works out a colour again. */
 void palette_load(void)
 {
     int c, n, k, rgb[3];
-    for (n = 0; n < LEVELS; n++)
+    for (n = 0; n < SHADES; n++)
         for (c = 0; c < COLOURS; c++) {
             for (k = 0; k < 3; k++) {
                 int from = palette_rgb[c][k], sky = palette_rgb[C_SPACE][k];
-                rgb[k] = from + (sky - from) * n / LEVELS;
+                rgb[k] = from + (sky - from) * n / SHADES;
             }
             gfx_palette(c + n * COLOURS, rgb[0], rgb[1], rgb[2]);
         }

@@ -141,7 +141,7 @@ int main(void)
         b.x = 30; b.y = 20; b.w = rock_sprite[2].w; b.h = rock_sprite[2].h;
         clear(BACK);
         sprite_draw(&screen_, &rock_sprite[2], b, 3 * COLOURS);
-        CHECK("dimmed 3 levels, each pixel is its ink plus 3 * COLOURS",
+        CHECK("dimmed 3 shades, each pixel is its ink plus 3 * COLOURS",
               matches_text(&rock_sprite[2], 30, 20, 3 * COLOURS));
         for (k = 0, i = 0; i < 48 * 48; i++)
             k += rock_sprite[2].rows[i / 48][i % 48] != '.';
@@ -177,7 +177,7 @@ int main(void)
     CHECK("...and the middle is at cx + x * F / z, cy - y * F / z, at both depths", mid);
     for (ok = 1, z = 1; z <= 2000; z++)
         ok = ok && depth_dim(fix_from_int(z)) >= depth_dim(fix_from_int(z - 1));
-    CHECK("dimming: none at the craft, all 7 levels at FAR_Z, never less when farther",
+    CHECK("dimming: none at the craft, all 7 shades at FAR_Z, never less when farther",
           depth_dim(CRAFT_Z) == 0 && depth_dim(FAR_Z) == 7 * COLOURS && ok
           && depth_dim(fix_from_int(5000)) == 7 * COLOURS);
     CHECK("a large rock at the nearest depth (16) is 192 pixels",

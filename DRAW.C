@@ -118,18 +118,18 @@ int project(Fixed x, Fixed y, Fixed z, Fixed w, Fixed h, Box *b)
 }
 
 /* How much to add to a picture's indexes at depth z, to fade it into the
- * sky (PALETTE.C: level n is n * COLOURS further on). Up to 128 units
- * away, level 0; then one level more for each 128 units, up to 7 from
+ * sky (PALETTE.C: shade n is n * COLOURS further on). Up to 128 units
+ * away, shade 0; then one shade more for each 128 units, up to 7 from
  * 896 units on. Things grow brighter as they come in, as they would
  * out of a haze. One divide an object, not one a pixel. */
 int depth_dim(Fixed z)
 {
-    int level = fix_to_int(z) / 128;
-    if (level < 0)
-        level = 0;
-    if (level > LEVELS - 1)
-        level = LEVELS - 1;
-    return level * COLOURS;
+    int shade = fix_to_int(z) / 128;
+    if (shade < 0)
+        shade = 0;
+    if (shade > SHADES - 1)
+        shade = SHADES - 1;
+    return shade * COLOURS;
 }
 
 /* Picture s scaled to fill box b, every index plus dim, on canvas c.

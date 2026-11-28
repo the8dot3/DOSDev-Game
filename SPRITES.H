@@ -25,9 +25,9 @@ enum {
 };
 
 /* Each colour comes again 7 times, darker each time, towards C_SPACE:
- * see PALETTE.C. Level 0 is the colour itself; level n is at index
+ * see PALETTE.C. Shade 0 is the colour itself; shade n is at index
  * colour + n * COLOURS. So a thing is dimmed by adding to its index. */
-#define LEVELS 8
+#define SHADES 8
 
 extern const unsigned char palette_rgb[COLOURS][3];
 void palette_load(void);         /* hand all 256 colours to the layer */

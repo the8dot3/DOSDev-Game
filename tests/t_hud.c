@@ -153,14 +153,14 @@ int main(void)
         for (k = 0; k < 3; k++) {
             int prev = palette_rgb[c][k], sky = palette_rgb[C_SPACE][k];
             ok = ok && pal[c * 3 + k] == prev;
-            for (i = 1; i < LEVELS; i++) {
+            for (i = 1; i < SHADES; i++) {
                 int v = pal[(c + i * COLOURS) * 3 + k];
-                /* each level is a step nearer the sky's colour */
+                /* each shade is a step nearer the sky's colour */
                 ok = ok && (sky >= prev ? v >= prev && v <= sky : v <= prev && v >= sky);
                 prev = v;
             }
         }
-    CHECK("all 256 entries: the 32 colours, then 7 levels each, nearer the sky each time", ok);
+    CHECK("all 256 entries: the 32 colours, then 7 shades each, nearer the sky each time", ok);
 
     printf("The score digits (HUD.C)\n");
     for (i = 0; i < 4; i++) {

@@ -83,7 +83,7 @@ static long file_bytes(const char *path, char *buf, size_t size)
 }
 
 /* How many pixels of frame i are stars farther than 128 units: white or
- * pale blue at a dimmed level (PALETTE.C). No words or pictures on the
+ * pale blue in a dimmed shade (PALETTE.C). No words or pictures on the
  * screens are ever dimmed, so these are stars and nothing else. */
 static int stars_lit(int i)
 {

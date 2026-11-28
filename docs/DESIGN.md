@@ -111,6 +111,7 @@ the hardware back end.
 | `STARS.C` | The starfield: perspective with nothing but points |
 | `HUD.C` | The painter's order, the score, and the screens |
 | `SOUND.C`, `SOUND.H` | The PC speaker, from the ports up |
+| `TUNES.C` | The tunes, as data |
 | `SAVE.C`, `SAVE.H` | Writing and reading a small file safely |
 | `tests/` | The rules replayed with a fixed seed; drawing checked against a host back end |
 | `TOUR.md` | The course |

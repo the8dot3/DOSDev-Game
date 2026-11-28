@@ -17,6 +17,7 @@
 #include "check.h"
 #define main starlane_main
 #include "../MAIN.C"
+#include "SPKHOST.H"
 #undef main
 
 #define SEED 298

@@ -13,9 +13,9 @@
  *
  *     1,193,182 / divisor   times a second (Hz).
  *
- * Channel 0 is the PC's clock (DJGPP's uclock reads it, and the layer's
- * gfx_ms reads uclock). Channel 1 refreshed the memory of the first PCs.
- * Channel 2 is wired to the speaker. For A above middle C, 440 Hz:
+ * Channel 0 is the PC's clock (the layer's gfx_ms reads it); channel 1
+ * refreshed the first PCs' memory; channel 2 is the speaker's. For A
+ * above middle C, 440 Hz:
  *
  *     1,193,182 / 440 = 2711.8, so the divisor is 2712
  *     (which plays 1,193,182 / 2712 = 439.96 Hz: close enough).
@@ -35,19 +35,17 @@
  *   42h  channel 2's divisor: the low byte, then the high byte.
  *   61h  a port of switches. Bit 0 lets channel 2 count (its "gate");
  *        bit 1 joins channel 2's output to the speaker. Set both to
- *        sound, clear both for silence. The other bits do other jobs
- *        (on an AT, bits 2 and 3 switch off the checks for memory and
- *        expansion-card errors), so 61h is read first and only bits 0
- *        and 1 are changed.
+ *        sound, clear both for silence. The other bits do other jobs, so
+ *        61h is read first and only bits 0 and 1 are changed.
  *
  * Those writes are in spk_freq and spk_off, at the end, the only two
  * functions that use the speaker's ports. They do it through spk_out and
- * spk_in, a port write and a port read: on DOS those are the processor's
- * OUT and IN, in the Linux tests they write down what the hardware would
- * have been sent, and through SDL3 they do nothing. So the same sequence
- * of writes is compiled in every build, and the tests check it. The speaker can only be on or off,
- * so every note is a square wave: a harsh, buzzy sound. Short notes, not
- * too high, sound best.
+ * spk_in, a port write and a port read: on DOS the processor's OUT and
+ * IN; in the Linux tests, tests/SPKHOST.C, which writes down what the
+ * hardware would have been sent; through SDL3, nothing. So the same
+ * writes are compiled in every build, and the tests check them. The
+ * speaker can only be on or off, so every note is a square wave: a
+ * harsh, buzzy sound. Short notes, not too high, sound best.
  *
  * Lesson 3: a tune with no waiting. A tune here is a list of notes, each
  * a frequency and a number of world steps. The game loop calls
@@ -67,41 +65,32 @@
  * Through SDL3 Starlane is silent. SDL3 does not drive the speaker: it
  * plays sound through a sound card, from samples a program makes (a
  * square wave would be a list of numbers, high then low), which is a
- * different lesson. So under SDL3, spk_out and spk_in do nothing.
+ * different lesson.
  *
- * Lesson 4: never leave it sounding. Once the speaker is switched on, it
- * sounds until it is switched off, even after the program has ended.
- * So sound_done switches it off, and runs on every way out: see the end
- * of this file.
+ * Lesson 4, never leave it sounding, is at sound_init, below.
  */
 #include <signal.h>
 #include <stdlib.h>
 #include "SOUND.H"
 
+/* Three builds, one name each (lesson 2): */
+#if defined(GFX_SDL3)
+#define SPEAKER_NONE        /* through SDL3: no speaker */
+#elif defined(__DJGPP__)
+#define SPEAKER_PORTS       /* DOS: the timer's and the speaker's ports */
+#else
+#define SPEAKER_RECORDED    /* the Linux tests: tests/SPKHOST.C writes it down */
+#endif
+
 #define TIMER_HZ 1193182L   /* the pulses a second the timer is fed */
 
-static void spk_freq(int hz);   /* the speaker's two functions, at the end */
-static void spk_off(void);
+/* The hardware's functions, at the end: the speaker on and off, a port
+ * write and read, and, for the tests, a note (0: off) and a step. */
+static void spk_freq(int hz), spk_off(void), spk_out(int port, int value);
+static void spk_note(int hz), spk_tick(void);
+static int spk_in(int port);
 
-/* The tunes. A step is 14 ms, so 7 steps is about a tenth of a second.
- * The notes are from the scale (A is 440 Hz, and each semitone up is
- * 1.0595 times higher), in the speaker's middle range: lower ones buzz,
- * higher ones whistle. Each tune's first note is its own: the tests find
- * a tune's start by it. */
-const Note tunes[TUNES][TUNE_NOTES] = {
-    /* A cell: B, E, B, rising quickly, 8 steps (0.11 s). */
-    [TUNE_CELL]  = { { 988, 2 }, { 1319, 2 }, { 1976, 4 }, { 0, 0 } },
-    /* The lane speeds up: two tones, G then C, a step of silence between
-     * them so they are heard as two. 13 steps (0.18 s). */
-    [TUNE_LEVEL] = { { 784, 5 }, { 0, 1 }, { 1047, 7 }, { 0, 0 } },
-    /* The hit: a fall by semitones through an octave, E down to E, 13
-     * notes of 4 steps. 52 steps (0.73 s). */
-    [TUNE_HIT]   = { { 659, 4 }, { 622, 4 }, { 587, 4 }, { 554, 4 }, { 523, 4 }, { 494, 4 },
-                     { 466, 4 }, { 440, 4 }, { 415, 4 }, { 392, 4 }, { 370, 4 }, { 349, 4 },
-                     { 330, 4 }, { 0, 0 } },
-    /* Leaving the title: a tick, one step (14 ms) long. */
-    [TUNE_TICK]  = { { 1568, 1 }, { 0, 0 } },
-};
+/* The tunes are in TUNES.C: notes as data. */
 
 static int enabled = 1;        /* the M key: 0 is silent */
 static int paused;             /* 1: the tune is held, the speaker off */
@@ -144,9 +133,7 @@ void sound_play(const Note *notes)
 
 void sound_step(void)
 {
-#if !defined(GFX_SDL3) && !defined(__DJGPP__)
-    spk_steps++;                       /* the tests' count of steps (SOUND.H) */
-#endif
+    spk_tick();                        /* the tests count the steps */
     if (fresh) {                       /* the step it started in: not counted */
         fresh = 0;
         return;
@@ -186,7 +173,11 @@ void sound_on(int on)
 
 int sound_enabled(void) { return enabled; }
 
-/* Every way out. The layer (GFX.C) already puts the screen and the
+/* Lesson 4: never leave it sounding. Once the speaker is switched on, it
+ * sounds until it is switched off, even after the program has ended. So
+ * sound_done switches it off, and runs on every way out.
+ *
+ * The layer (GFX.C) already puts the screen and the
  * keyboard back at exit and on the signals: SIGINT (Ctrl+C), SIGSEGV
  * (a bad pointer), SIGFPE (a division by 0) and SIGABRT (abort). It
  * does that with a handler that closes the screen and then ends the
@@ -206,11 +197,8 @@ int sound_enabled(void) { return enabled; }
  *  - At exit, functions given to atexit run last first: sound_done was
  *    given after gfx_close, so the speaker is silenced, then the screen
  *    closed.
- *  - MAIN.C calls sound_done, then gfx_close: the reverse of how they
- *    were set up, so each puts back what it found. (The other way round,
- *    gfx_close would put back the handlers from before gfx_open over
- *    ours, and sound_done would then put the layer's back after the
- *    layer had gone.) */
+ *  - MAIN.C calls sound_done, then gfx_close: the reverse of the set-up,
+ *    so each puts back what it found. */
 static const int signals[5] = { SIGINT, SIGSEGV, SIGFPE, SIGABRT, SIGILL };
 static void (*old_handlers[5])(int);
 static int handling, at_exit;
@@ -265,66 +253,29 @@ void sound_done(void)
 /* ---- The hardware ------------------------------------------------------- */
 
 /* A port write and a port read, one for each build (see lesson 2). */
-#if defined(GFX_SDL3)
-/* SDL3: no speaker (see the top). */
+#if defined(SPEAKER_NONE)
 static void spk_out(int port, int value) { (void)port; (void)value; }
 static int spk_in(int port) { (void)port; return 0; }
-
-#elif defined(__DJGPP__)
-/* DOS, through DJGPP: the processor's OUT and IN instructions. */
-#include <pc.h>
-static void spk_out(int port, int value) { outportb((unsigned short)port, (unsigned char)value); }
-static int spk_in(int port) { return inportb((unsigned short)port); }
-
-#else
-/* The Linux tests: write each call down (SOUND.H). Port 61h is a byte
- * the tests can set, so they see that its other bits are kept. */
-#include <unistd.h>
-SpkCall spk_calls[SPK_KEPT];
-int spk_count;
-long spk_steps;
-SpkPort spk_ports[SPK_KEPT];
-int spk_port_count;
-unsigned char spk_port61;
-int spk_trace_fd = -1;
-
-static void spk_call(int hz)
-{
-    if (spk_count >= 0 && spk_count < SPK_KEPT) {
-        spk_calls[spk_count].step = spk_steps;
-        spk_calls[spk_count].hz = hz;
-    }
-    spk_count++;
-}
-
+#elif defined(SPEAKER_PORTS)
+#include <pc.h>                 /* DJGPP's outportb and inportb: OUT and IN */
 static void spk_out(int port, int value)
 {
-    unsigned char b[2];
-    if (spk_port_count >= 0 && spk_port_count < SPK_KEPT) {
-        spk_ports[spk_port_count].port = port;
-        spk_ports[spk_port_count].value = value & 0xff;
-    }
-    spk_port_count++;
-    if (port == 0x61)
-        spk_port61 = (unsigned char)value;
-    if (spk_trace_fd >= 0) {           /* for a test whose child may crash */
-        b[0] = (unsigned char)port;
-        b[1] = (unsigned char)value;
-        if (write(spk_trace_fd, b, 2) != 2)
-            spk_trace_fd = -1;
-    }
+    outportb((unsigned short)port, (unsigned char)value);
 }
-
-static int spk_in(int port) { return port == 0x61 ? spk_port61 : 0xff; }
+static int spk_in(int port) { return inportb((unsigned short)port); }
+#else
+#include "SPKHOST.C"            /* tests/: spk_out, spk_in, spk_note, spk_tick */
+#endif
+#if !defined(SPEAKER_RECORDED)
+static void spk_note(int hz) { (void)hz; }
+static void spk_tick(void) {}
 #endif
 
 /* The speaker on, at hz (lessons 1 and 2). */
 static void spk_freq(int hz)
 {
     unsigned d = sound_divisor(hz);
-#if !defined(GFX_SDL3) && !defined(__DJGPP__)
-    spk_call(hz);
-#endif
+    spk_note(hz);
     spk_out(0x43, 0xb6);                       /* channel 2, low then high, mode 3 */
     spk_out(0x42, (int)(d & 0xff));            /* the divisor's low byte */
     spk_out(0x42, (int)(d >> 8));              /* ...and its high byte */
@@ -334,8 +285,6 @@ static void spk_freq(int hz)
 /* The speaker off: bits 0 and 1 of port 61h cleared, the rest kept. */
 static void spk_off(void)
 {
-#if !defined(GFX_SDL3) && !defined(__DJGPP__)
-    spk_call(0);
-#endif
+    spk_note(0);
     spk_out(0x61, spk_in(0x61) & ~3);
 }

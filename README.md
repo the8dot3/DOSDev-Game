@@ -98,8 +98,9 @@ Each file is one lesson. `TOUR.md` takes them in this order:
 | `FONT.C` | A font is more sprites |
 | `HUD.C` | The painter's order, the score, and the screens |
 | `SOUND.H`, `SOUND.C` | The PC speaker, from the ports up |
+| `TUNES.C` | The tunes, as a table of notes |
 | `SAVE.H`, `SAVE.C` | Writing and reading a small file safely |
-| `tests/` | The rules replayed from a fixed seed; drawing checked pixel by pixel |
+| `tests/` | The rules replayed from a fixed seed; drawing checked pixel by pixel; `GFXHOST.C` and `SPKHOST.C` stand in for the screen and the speaker |
 | `GFX.H`, `GFX.C` | DOSDev's graphics layer, unchanged |
 
 ## Licence

@@ -53,17 +53,18 @@ awk '/^#if defined\(GFX_SDL3\)/ && !cut { cut = 1; done = 1; print "#include \"G
   && ok "GFX.C's back end can be swapped for the test one" \
   || bad "GFX.C's back end can be swapped for the test one"
 # The game's own files: every .C at the top but the layer's GFX.C. PICTURE
-# is those that draw (all but MAIN.C, the rules, the sound and the save).
+# is those that draw (all but MAIN.C, the rules, the sound, the tunes and
+# the save).
 GAME=""; PICTURE=""
 for f in "$P"/*.C; do
   case "$(basename "$f")" in
     GFX.C) ;;
-    MAIN.C|RNG.C|WORLD.C|SOUND.C|SAVE.C) GAME="$GAME $f" ;;
+    MAIN.C|RNG.C|WORLD.C|SOUND.C|TUNES.C|SAVE.C) GAME="$GAME $f" ;;
     *) GAME="$GAME $f"; PICTURE="$PICTURE $f" ;;
   esac
 done
 # shellcheck disable=SC2086
-if gcc -std=c99 -pedantic -Wall -Wextra -Werror -fsyntax-only -I"$P" -x c $GAME > "$W/c99.log" 2>&1; then
+if gcc -std=c99 -pedantic -Wall -Wextra -Werror -fsyntax-only -I"$P" -I"$P/tests" -x c $GAME > "$W/c99.log" 2>&1; then
   ok "the game's own files are plain C99, no warning"
 else
   bad "the game's own files are plain C99, no warning"; sed 's/^/        /' "$W/c99.log"
@@ -89,14 +90,14 @@ test_c t_rng "$P/RNG.C"
 test_c t_world "$P/RNG.C"
 test_c t_rules "$P/RNG.C"
 test_c t_fair "$P/RNG.C"
-test_c t_sound "$P/SOUND.C"
+test_c t_sound "$P/SOUND.C" "$P/TUNES.C"
 test_c t_save "$P/SAVE.C"
 # GFXHOST.C is found beside the host GFX.C, in $W; GFX.H in the project.
 cp "$P/tests/GFXHOST.C" "$W/"
 # shellcheck disable=SC2086
-test_c t_main "$W/GFX.C" "$P/RNG.C" "$P/WORLD.C" "$P/SOUND.C" "$P/SAVE.C" $PICTURE
+test_c t_main "$W/GFX.C" "$P/RNG.C" "$P/WORLD.C" "$P/SOUND.C" "$P/TUNES.C" "$P/SAVE.C" $PICTURE
 # shellcheck disable=SC2086
-test_c t_events "$W/GFX.C" "$P/RNG.C" "$P/WORLD.C" "$P/SOUND.C" "$P/SAVE.C" $PICTURE
+test_c t_events "$W/GFX.C" "$P/RNG.C" "$P/WORLD.C" "$P/SOUND.C" "$P/TUNES.C" "$P/SAVE.C" $PICTURE
 # t_draw.c includes WORLD.C itself (by way of world.h), to set up scenes.
 # shellcheck disable=SC2086
 test_c t_draw "$W/GFX.C" "$P/RNG.C" $PICTURE

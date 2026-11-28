@@ -13,6 +13,7 @@
 #include <unistd.h>
 #include "check.h"
 #include "../SOUND.H"
+#include "SPKHOST.H"
 
 /* The calls written down since the last clear(), as text: "440@0
  * 660@2 off@5" is 440 Hz at step 0, 660 at step 2, off at step 5.

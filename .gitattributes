@@ -1,0 +1,10 @@
+# Text files keep LF in the repository and on Linux,
+# but DOS wants CR LF in its batch files and text files.
+* text=auto eol=lf
+*.BAT text eol=crlf
+*.bat text eol=crlf
+*.TXT text eol=crlf
+*.txt text eol=crlf
+# The layer is kept byte for byte as DOSDev has it.
+GFX.C -text
+GFX.H -text

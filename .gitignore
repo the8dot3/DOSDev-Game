@@ -1,0 +1,6 @@
+# Build output
+STARLANE.EXE
+STARLANE.exe
+*.o
+# SDL3 for DOS: each copy of the project gets its own (README.md says how)
+LIBS/

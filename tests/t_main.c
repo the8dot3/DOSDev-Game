@@ -1,0 +1,100 @@
+/* t_main.c - checks MAIN.C: the step bank on its own, then the whole
+ * loop, run on Linux against the test back end (tests/GFXHOST.C).
+ *
+ * Lesson: a function with no screen in it (steps_due) is tested by
+ * calling it. The loop around it is tested by running the program with
+ * a script of keys and a clock that moves exactly 16 ms a frame, and
+ * checking a number it leaves behind: the stub world's score, which is
+ * the number of world steps run.
+ *
+ * MAIN.C is included here, not linked, so its static functions can be
+ * called. Its main() is renamed starlane_main() first, because this file
+ * has the main() of its own.
+ */
+#include <string.h>
+#include "check.h"
+#define main starlane_main
+#include "../MAIN.C"
+#undef main
+
+/* tests/GFXHOST.C, copied from DOSDev: the test back end. */
+void gfxhost_keys(const char *script);   /* "N:KEY": KEY held in frame N */
+const void *gfxhost_frame(int i);        /* frame i as shown, or 0 */
+extern int gfxhost_closes;
+
+/* How many frames the test back end has shown so far. */
+static int frames_shown(void)
+{
+    int n = 0;
+    while (gfxhost_frame(n))
+        n++;
+    return n;
+}
+
+/* How many pixels of frame i are not black. */
+static int lit(int i)
+{
+    const unsigned char *f = gfxhost_frame(i);
+    int p, n = 0;
+    for (p = 0; f && p < 320 * 200; p++)
+        n += f[p] != 0;
+    return n;
+}
+
+int main(void)
+{
+    unsigned long bank;
+    int a, b, i, base, same;
+    char script[200];
+
+    printf("The step bank (MAIN.C)\n");
+    bank = 0;
+    CHECK("14 ms is one step", steps_due(&bank, 14) == 1 && bank == 0);
+    bank = 0;
+    CHECK("28 ms is two", steps_due(&bank, 28) == 2 && bank == 0);
+    bank = 0;
+    CHECK("200 ms is five, not 14: the cap", steps_due(&bank, 200) == 5);
+    CHECK("...and the rest of a stall is dropped, not owed", steps_due(&bank, 0) == 0);
+    bank = 0;
+    CHECK("0 ms is none", steps_due(&bank, 0) == 0 && bank == 0);
+    bank = 0;
+    a = steps_due(&bank, 7);
+    b = steps_due(&bank, 7);
+    CHECK("7 ms then 7 ms: none, then one (the first 7 is kept)", a == 0 && b == 1 && bank == 0);
+    bank = 0;
+    a = steps_due(&bank, 20);
+    CHECK("20 ms is one step, with 6 ms left in the bank", a == 1 && bank == 6);
+    bank = 0;
+    for (a = 0, i = 0; i < 7; i++)
+        a += steps_due(&bank, 16);
+    CHECK("seven frames of 16 ms are eight steps (112 ms)", a == 8 && bank == 0);
+
+    printf("The loop (MAIN.C on the test back end, 16 ms a frame)\n");
+    /* Frame 2: Enter starts a run. Frame 102: Esc ends it. Frame 120:
+     * Esc goes from game over to the title. Frame 122: Esc leaves.
+     * The run is frames 2 to 101: 100 frames, 1600 ms, plus 2 ms left
+     * in the bank from the title: 1602 ms is 114 steps of 14 ms. */
+    gfxhost_keys("2:enter 102:esc 120:esc 122:esc");
+    CHECK("Esc from the title leaves, and the program ends with 0", starlane_main(0, 0) == 0);
+    CHECK("...having shown one frame for each of frames 0 to 121", frames_shown() == 122);
+    CHECK("...and closed the screen once", gfxhost_closes == 1);
+    CHECK("the run lasted 114 world steps: 1602 ms / 14", world_score() == 114);
+    CHECK("the title has stars and text on it", lit(1) > 50);
+    CHECK("game over has them too", lit(110) > 50);
+    CHECK("...and they move: frame 119 is not frame 103 (the words are the same)",
+          memcmp(gfxhost_frame(103), gfxhost_frame(119), 64000) != 0);
+
+    /* The same, with P at frames 30 and 50: frames 30 to 49 are paused,
+     * so 80 frames run: 1280 ms, plus the 2 from the title: 91 steps. */
+    base = frames_shown();
+    snprintf(script, sizeof script, "%d:enter %d:p %d:p %d:esc %d:esc %d:esc",
+             base + 2, base + 30, base + 50, base + 102, base + 104, base + 106);
+    gfxhost_keys(script);
+    CHECK("a second time, with a pause: it ends with 0", starlane_main(0, 0) == 0);
+    CHECK("...and the pause stopped the world: 91 steps, 1282 ms / 14", world_score() == 91);
+    for (same = 1, i = base + 32; i < base + 49; i++)
+        same = same && memcmp(gfxhost_frame(i), gfxhost_frame(base + 31), 64000) == 0;
+    CHECK("...and the stars: the paused frames are all the same", same);
+
+    return check_done();
+}

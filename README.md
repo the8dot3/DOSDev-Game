@@ -6,9 +6,9 @@ cells. It is written in C99 for DJGPP, on DOSDev's graphics layer, and
 every file is written to be read as a lesson.
 
 This is version 0.1, in progress: the loop, the clock, the three screens,
-the starfield and the rules (the craft, rocks, cells, collision, speed
-and score) work; the pictures, sound and the best score come next. Until
-the pictures come, a run shows only the stars and the score.
+the starfield, the rules (the craft, rocks, cells, collision, speed and
+score) and the pictures (the palette, the sprites, perspective, the score
+and the screens) work; sound and the best score come next.
 `docs/DESIGN.md` has the design and the plan.
 
 ## Building
@@ -41,8 +41,9 @@ This runs `tests/run.sh` on Linux with the system's GCC, under the
 address and undefined-behaviour sanitizers: fixed point, the random
 number generator, the rules replayed from fixed seeds (with fairness
 checked over 1000 seeds of 20000 steps, which takes about 12 seconds),
-the step bank, and the whole loop played on DOSDev's in-memory test back
-end. It needs no DOS and no cross compiler.
+the step bank, the whole loop played on DOSDev's in-memory test back
+end, and the pictures: scenes and screens drawn into memory and checked
+pixel by pixel. It needs no DOS and no cross compiler.
 
 ## Keys
 

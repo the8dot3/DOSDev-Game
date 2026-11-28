@@ -104,10 +104,11 @@ int main(int argc, char *argv[])   /* in this form: SDL3 needs it */
 {
     int state = TITLE, paused = 0, readout = 0, steps, key;
     unsigned long bank = 0, last, now;
+    long best = 0;          /* the best score: Task 4 loads and saves it */
     Input in;
     (void)argc; (void)argv;
 
-    /* Set up: 320x200 in 256 colours (depth 8), and the stars. */
+    /* Set up: 320x200 in 256 colours (depth 8), the palette and the stars. */
     if (!gfx_open(320, 200, 8)) {
         printf("STARLANE: %s\n", gfx_error());
         return 1;
@@ -147,17 +148,17 @@ int main(int argc, char *argv[])   /* in this form: SDL3 needs it */
                 if (world_over())
                     state = OVER;
             }
-            stars_step(state == PLAYING ? world_speed() : SKY_SPEED);
+            draw_step(state == PLAYING ? world_speed() : SKY_SPEED);
         }
 
         /* 4. Draw the frame for the state we are in, once, however
          * many steps ran; then show it. */
         if (state == TITLE)
-            draw_title();
+            draw_title(best);
         else if (state == PLAYING)
-            draw_playing(world_score(), paused);
+            draw_playing(world_score(), best, paused);
         else
-            draw_over(world_score());
+            draw_over(world_score(), best, 0);   /* 0: not a new best (Task 4) */
         gfx_show();
     }
 

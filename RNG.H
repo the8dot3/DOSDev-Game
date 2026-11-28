@@ -4,7 +4,7 @@
  * and rng_next and rng_range move it on. The same seed always gives the
  * same numbers, so a test can replay a whole run.
  *
- * Something else that wants random numbers (the starfield, in DRAW.C)
+ * Something else that wants random numbers (the starfield, in STARS.C)
  * keeps a state of its own and passes it to the _from functions. Then
  * it doesn't take numbers from the game's stream, and a replay stays a
  * replay however many stars there are.

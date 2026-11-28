@@ -9,6 +9,8 @@
 # (DOSDev's test back end), the way DOSDev tests its graphics examples.
 # t_world.c and t_rules.c include WORLD.C (by way of tests/world.h), so
 # they can set up scenes in its variables; they need only RNG.C besides.
+# t_draw.c and t_hud.c draw scenes and screens on the test back end and
+# read their pixels.
 set -u
 P="$(cd "$(dirname "$0")/.." && pwd)"; W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
 pass=0; failed=0
@@ -45,7 +47,18 @@ awk '/^#if defined\(GFX_SDL3\)/ && !cut { cut = 1; done = 1; print "#include \"G
      !cut { print } END { exit !(done && !cut) }' "$P/GFX.C" > "$W/GFX.C" \
   && ok "GFX.C's back end can be swapped for the test one" \
   || bad "GFX.C's back end can be swapped for the test one"
-if gcc -std=c99 -pedantic -Wall -Wextra -Werror -fsyntax-only -I"$P" -x c "$P/MAIN.C" "$P/RNG.C" "$P/WORLD.C" "$P/DRAW.C" > "$W/c99.log" 2>&1; then
+# The game's own files: every .C at the top but the layer's GFX.C. PICTURE
+# is those that draw (all but MAIN.C and the rules).
+GAME=""; PICTURE=""
+for f in "$P"/*.C; do
+  case "$(basename "$f")" in
+    GFX.C) ;;
+    MAIN.C|RNG.C|WORLD.C) GAME="$GAME $f" ;;
+    *) GAME="$GAME $f"; PICTURE="$PICTURE $f" ;;
+  esac
+done
+# shellcheck disable=SC2086
+if gcc -std=c99 -pedantic -Wall -Wextra -Werror -fsyntax-only -I"$P" -x c $GAME > "$W/c99.log" 2>&1; then
   ok "the game's own files are plain C99, no warning"
 else
   bad "the game's own files are plain C99, no warning"; sed 's/^/        /' "$W/c99.log"
@@ -72,7 +85,13 @@ test_c t_world "$P/RNG.C"
 test_c t_rules "$P/RNG.C"
 # GFXHOST.C is found beside the host GFX.C, in $W; GFX.H in the project.
 cp "$P/tests/GFXHOST.C" "$W/"
-test_c t_main "$W/GFX.C" "$P/RNG.C" "$P/WORLD.C" "$P/DRAW.C"
+# shellcheck disable=SC2086
+test_c t_main "$W/GFX.C" "$P/RNG.C" "$P/WORLD.C" $PICTURE
+# t_draw.c includes WORLD.C itself (by way of world.h), to set up scenes.
+# shellcheck disable=SC2086
+test_c t_draw "$W/GFX.C" "$P/RNG.C" $PICTURE
+# shellcheck disable=SC2086
+test_c t_hud "$W/GFX.C" "$P/RNG.C" "$P/WORLD.C" $PICTURE
 
 echo
 echo "$pass passed, $failed failed"

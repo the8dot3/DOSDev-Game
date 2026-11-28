@@ -1,6 +1,6 @@
 /* WORLD.H - the game's rules, as the rest of the program sees them.
  *
- * Lesson: a header is a promise. MAIN.C (and DRAW.C, to draw) calls
+ * Lesson: a header is a promise. MAIN.C (and HUD.C, to draw) calls
  * these functions and knows nothing else about the world, so the rules
  * can change without touching the loop or the pictures.
  *
@@ -13,8 +13,8 @@
  * along +z, into the screen. x grows to the right and y grows upwards.
  * A thing at (x, y, z) is drawn at x / z and y / z from the middle of
  * the screen, so the units only matter in proportion to each other.
- * With 128 pixels per unit of x / z (the stars' scale in DRAW.C), one
- * unit at the craft's depth is 2 pixels.
+ * With 128 pixels per unit of x / z (FOCAL, in DRAW.H, for the stars
+ * and everything else), one unit at the craft's depth is 2 pixels.
  */
 #ifndef WORLD_H
 #define WORLD_H

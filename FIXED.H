@@ -22,8 +22,8 @@
  * fix_mul and fix_div work through a 64-bit number in the middle, so the
  * step that would overflow 32 bits doesn't (see their comments). Adding
  * and subtracting are plain + and -, and also need the answer in range.
- * Starlane's numbers are far inside: the stars in DRAW.C are at most
- * 1024 units from the middle, and 1024 deep.
+ * Starlane's numbers are far inside: the stars in STARS.C are at most
+ * 1280 units from the middle, and 1024 deep.
  *
  * Worked examples (the tests in tests/t_fixed.c check every one):
  *   fix_from_int(3)  = 3 * 256              = 768

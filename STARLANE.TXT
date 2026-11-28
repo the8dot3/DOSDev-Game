@@ -1,0 +1,132 @@
+STARLANE 0.1
+============
+
+Version 0.1. A small arcade game for DOS, in 320 by 200 with 256 colours.
+
+You fly a craft into the screen along a lane of stars. Rocks come towards
+you out of the distance; steer round them, and fly through the green
+energy cells to collect them. The lane gets faster as you go. One hit
+ends the run. The best score is kept for next time.
+
+The program is written in C for DJGPP, on DOSDev's graphics layer, and its
+source is meant to be read: TOUR.md, with the source, is a course that
+takes it one file at a time.
+
+
+Starting it
+-----------
+
+  In DOSDev's Workbench (or any DOS prompt where it is on the PATH), type
+
+      STARLANE
+
+  and press Enter. If the package gave it a place in the DOS Toolkit
+  (under Games), Enter on it there starts it too.
+
+  STARLANE.EXE needs a DPMI server, as every DJGPP program does.
+  CWSDPMI.EXE is on E:\BIN in DOSDev. Elsewhere, put CWSDPMI.EXE beside
+  STARLANE.EXE or on the PATH.
+
+  It needs a VGA card (or what DOSBox-X gives) and a 386 or better. It is
+  meant to play at 35 frames a second or more on a 486; a slower PC shows
+  fewer frames, but the game itself runs at the same speed.
+
+
+The screens and the keys
+------------------------
+
+  The title     Enter starts a run. Esc leaves the game.
+  Playing       The arrow keys steer the craft: left, right, up, down.
+                P pauses, and P again goes on. Esc ends the run.
+  Game over     Enter or Esc goes back to the title.
+
+  On every screen:
+  F             shows the frame time at the top left (F again hides it)
+  M             turns the sound off, or on again
+
+  The craft gathers speed over a moment when you hold an arrow, and
+  glides to a stop when you let go, so short taps make small moves.
+
+
+Scoring and levels
+------------------
+
+  Every step of the game you survive scores points: a step is 14 ms,
+  about 71 a second. At the first level a step is worth 1 point; each
+  level adds 1, up to 8 points a step at the eighth and last level.
+
+  A cell is worth 50 points. A cell collected in the same moment as a
+  rock hits scores nothing: the run ended first.
+
+  Every 8.4 seconds the lane gets faster, until the last level, reached
+  after about a minute. Rocks come in rows, more often and more of them
+  at each level. The speed bar at the bottom of the screen shows the
+  level.
+
+  The game is fair: every row leaves a gap the craft can reach from the
+  gap the row before left. You cannot see where it is; you see the rocks.
+
+  A rock hits only with the middle three quarters of its picture, and
+  the craft is hit only inside its wings, so a near miss that looks like
+  a miss is one.
+
+
+Sound
+-----
+
+  Sound comes from the PC speaker: a tick as a run starts, a short rising
+  blip for a cell, two tones when the lane speeds up, and a falling tone
+  when a run ends. M
+  turns it off and on. Each start has sound on.
+
+
+The two back ends
+-----------------
+
+  Starlane can be built two ways from the same source (README.md says
+  how):
+
+  The PC's hardware   It draws on the VGA card and sounds the speaker
+                      itself. This is how the package's STARLANE.EXE
+                      is built.
+  SDL3                It draws through the SDL3 library. Through SDL3,
+                      Starlane is silent: SDL3 makes sound through a
+                      sound card, from samples a program works out, and
+                      does not drive the PC speaker. Making sound that
+                      way is a different lesson, left for later.
+
+  Both play the same game at the same speed.
+
+
+The best score
+--------------
+
+  The best score is kept in STARLANE.SAV, a small text file in the same
+  folder as STARLANE.EXE (E:\BIN when it was added as a package; in
+  DOSDev what a program writes on E: is kept in your own copy of E:, so
+  the package itself is not changed).
+
+  The file holds the score and a check worked out from it. A missing,
+  damaged or edited file counts as a best of 0. If the file cannot be
+  written, the game goes on and keeps the best until you leave.
+
+  To start again from 0, delete STARLANE.SAV. If a STARLANE.TMP is left
+  beside it, the game was stopped while saving: the next start reads it
+  and finishes the save.
+
+
+What 0.1 does not have
+----------------------
+
+  No music, only short tones; no sound through SDL3; no joystick or
+  mouse; no lives (one hit ends the run); no levels with layouts of
+  their own; nothing that shoots; one player only; no saved settings
+  (sound is on at each start); one best score, not a table of them.
+
+
+Licence
+-------
+
+  Starlane is free software under the GNU General Public License,
+  version 2 or later (LICENSE). The graphics layer, GFX.H and GFX.C,
+  comes from DOSDev and is free for any use (SHARED.md).

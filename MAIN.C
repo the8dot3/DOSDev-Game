@@ -35,8 +35,8 @@
  *   TITLE   --Esc-->    leave    OVER  --Enter or Esc-->    TITLE
  *
  * Keys on every screen: F shows the frame time. While playing: P
- * pauses, and the arrows are handed to the world each step (to steer
- * the craft, once WORLD.C has one).
+ * pauses, and the arrows held are handed to the world each step as an
+ * Input, to steer the craft.
  */
 #include <stdio.h>
 #include "GFX.H"
@@ -45,8 +45,7 @@
 #include "DRAW.H"
 
 #define MAX_STEPS   5                    /* world steps a frame, at most */
-#define SKY_SPEED   (FIX_ONE * 3)        /* how fast the stars come, on the title */
-#define LANE_SPEED  (FIX_ONE * 6)        /* ...and in a run */
+#define SKY_SPEED   (FIX_ONE * 3)        /* how fast the stars come, but in a run */
 
 /* The states, as names for 0, 1, 2 and 3. LEAVE ends the loop. */
 enum { TITLE, PLAYING, OVER, LEAVE };
@@ -139,14 +138,16 @@ int main(int argc, char *argv[])   /* in this form: SDL3 needs it */
         last = now;
 
         /* 3. Move the world on, one fixed step at a time. The stars
-         * move on every screen; the world only during a run. */
+         * move on every screen; the world only during a run. In a run
+         * the stars come at the lane's speed, as the rocks do, so they
+         * speed up with it. */
         while (steps-- > 0) {
             if (state == PLAYING) {
                 world_step(&in);
                 if (world_over())
                     state = OVER;
             }
-            stars_step(state == PLAYING ? LANE_SPEED : SKY_SPEED);
+            stars_step(state == PLAYING ? world_speed() : SKY_SPEED);
         }
 
         /* 4. Draw the frame for the state we are in, once, however

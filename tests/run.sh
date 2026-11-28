@@ -7,6 +7,8 @@
 # its "ok" and "FAIL" lines counted. t_main.c runs the whole program, so
 # it is built with GFX.C whose back end is swapped for tests/GFXHOST.C
 # (DOSDev's test back end), the way DOSDev tests its graphics examples.
+# t_world.c and t_rules.c include WORLD.C (by way of tests/world.h), so
+# they can set up scenes in its variables; they need only RNG.C besides.
 set -u
 P="$(cd "$(dirname "$0")/.." && pwd)"; W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
 pass=0; failed=0
@@ -66,6 +68,8 @@ awk '!/\r$/ { bad = 1 } length($0) - 1 > 126 { bad = 1 } END { exit bad }' "$P/B
 
 test_c t_fixed
 test_c t_rng "$P/RNG.C"
+test_c t_world "$P/RNG.C"
+test_c t_rules "$P/RNG.C"
 # GFXHOST.C is found beside the host GFX.C, in $W; GFX.H in the project.
 cp "$P/tests/GFXHOST.C" "$W/"
 test_c t_main "$W/GFX.C" "$P/RNG.C" "$P/WORLD.C" "$P/DRAW.C"

@@ -5,9 +5,11 @@ the screen along a lane of stars, steer around rocks and collect energy
 cells. It is written in C99 for DJGPP, on DOSDev's graphics layer, and
 every file is written to be read as a lesson.
 
-This is version 0.1, in progress: the loop, the clock, the three screens
-and the starfield work; the rules, the pictures, sound and the best score
-come next. `docs/DESIGN.md` has the design and the plan.
+This is version 0.1, in progress: the loop, the clock, the three screens,
+the starfield and the rules (the craft, rocks, cells, collision, speed
+and score) work; the pictures, sound and the best score come next. Until
+the pictures come, a run shows only the stars and the score.
+`docs/DESIGN.md` has the design and the plan.
 
 ## Building
 
@@ -37,13 +39,16 @@ make test
 
 This runs `tests/run.sh` on Linux with the system's GCC, under the
 address and undefined-behaviour sanitizers: fixed point, the random
-number generator, the step bank, and the whole loop played on DOSDev's
-in-memory test back end. It needs no DOS and no cross compiler.
+number generator, the rules replayed from fixed seeds (with fairness
+checked over 1000 seeds of 20000 steps, which takes about 12 seconds),
+the step bank, and the whole loop played on DOSDev's in-memory test back
+end. It needs no DOS and no cross compiler.
 
 ## Keys
 
-Enter starts a run from the title. Esc leaves from the title, and ends a
-run while playing. P pauses. F shows the frame time.
+Enter starts a run from the title. The arrows steer the craft. Esc
+leaves from the title, and ends a run while playing. P pauses. F shows
+the frame time.
 
 ## Licence
 

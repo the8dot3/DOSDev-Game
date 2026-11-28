@@ -96,5 +96,21 @@ int main(void)
         same = same && memcmp(gfxhost_frame(i), gfxhost_frame(base + 31), 64000) == 0;
     CHECK("...and the stars: the paused frames are all the same", same);
 
+    /* A run left to itself: no arrows, so a rock ends it. Its seed is
+     * the clock at Enter, which counts from gfx_open: 32 ms at frame 2,
+     * as in the runs above. With seed 32 a craft that never moves is
+     * hit at step 1134, with 1666 points (600 steps at 1 point and 533
+     * at 2; the hit scores nothing): about frame 994. Then Esc at frame
+     * 1100 goes from game over to the title, and Esc at 1102 leaves.
+     * Had the run not ended by itself, the first Esc would end it, a
+     * third would be needed, and world_over() would be 0. */
+    base = frames_shown();
+    snprintf(script, sizeof script, "%d:enter %d:esc %d:esc %d:esc",
+             base + 2, base + 1100, base + 1102, base + 1104);
+    gfxhost_keys(script);
+    CHECK("a run with no arrows: it ends with 0", starlane_main(0, 0) == 0);
+    CHECK("...the run was ended by a rock, with 1666 points, and two Escs were enough",
+          world_over() && world_score() == 1666 && frames_shown() == base + 1102);
+
     return check_done();
 }

@@ -14,10 +14,13 @@
 #include <stdint.h>
 
 void     rng_seed(unsigned seed);        /* start the game's numbers from seed */
-uint32_t rng_next(void);                 /* the next number, 0 to 4294967295 */
-int      rng_range(int lo, int hi);      /* a number from lo to hi, both included */
+uint32_t rng_next(void);                 /* the next number, 1 to 4294967295 (never 0) */
+int      rng_range(int lo, int hi);      /* a number from lo to hi, both included;
+                                            hi below lo gives lo */
 
-uint32_t rng_next_from(uint32_t *state);             /* the same, on your own state */
+/* The same, on your own state, which must not start at 0 (xorshift
+ * would give 0 for ever: RNG.C says why). */
+uint32_t rng_next_from(uint32_t *state);
 int      rng_range_from(uint32_t *state, int lo, int hi);
 
 #endif

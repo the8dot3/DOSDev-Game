@@ -20,7 +20,7 @@
 #define WORLD_H
 #include "FIXED.H"
 
-#define WORLD_STEP_MS 14   /* one step is 14 ms of game time (MAIN.C says why) */
+#define WORLD_STEP_MS 14   /* one step is 14 ms of game time: 71.4 a second (MAIN.C) */
 
 /* Depths, along z. Rocks and cells appear at FAR_Z, come nearer every
  * step, and are gone once they are nearer than NEAR_Z, having flown
@@ -45,16 +45,25 @@
 #define LANE_Y    40
 #define START_Y   (-24)
 
-/* Sizes, whole width (and height, for the square ones), in units. The
- * craft is flat, 32 by 16 pixels at its depth. The rocks are half,
- * once and one and a half times its width; a cell is small, so it
- * takes aim to collect. */
+/* Sizes of the pictures, whole width (and height, for the square ones),
+ * in units. The craft is flat, 32 by 16 pixels at its depth. The rocks
+ * are half, once and one and a half times its width; a cell is small,
+ * so it takes aim to collect. */
 #define CRAFT_W   16
 #define CRAFT_H   8
 #define SMALL_W   8                   /* the three rocks */
 #define MEDIUM_W  16
 #define LARGE_W   24
 #define CELL_W    8                   /* an energy cell */
+
+/* Hit boxes: what collision uses, smaller than the pictures. A rock's
+ * picture is round, and its corners are sky; the craft's wing tips are
+ * thin. So a rock hits with the middle three quarters of its picture
+ * (WORLD.C, hit_size), and the craft is hit only inside a box of 12 by
+ * 6 units, three quarters of its picture each way, inside its wings. A
+ * cell is collected with its whole picture: forgiving the other way. */
+#define CRAFT_HIT_W  12
+#define CRAFT_HIT_H  6
 
 /* The craft's movement, in Fixed units a step. It eases in and out:
  * see ease() in WORLD.C. Full speed is 2 units a step, 143 a second:
@@ -64,14 +73,24 @@
 
 /* Fairness (WORLD.C, row_new): rocks always leave a column of the lane
  * free, the corridor: CRAFT_W wide plus GAP_MARGIN units on each side,
- * 24 in all. From one row of rocks to the next it moves at most
- * CORRIDOR_DRIFT units, which the craft can follow (WORLD.C says why). */
+ * 24 in all, with no rock's picture in it. The craft is safe from every
+ * rock of a row while its middle is within CORRIDOR_SAFE units of the
+ * corridor's (WORLD.C works it out from the hit boxes). From one row to
+ * the next the corridor moves at most CORRIDOR_DRIFT units, which the
+ * craft can always follow (WORLD.C says why). */
 #define GAP_MARGIN      4
+#define CORRIDOR_SAFE   7
 #define CORRIDOR_DRIFT  8
 
-/* The array of objects has MAX_OBJECTS places. tests/t_rules.c works
- * out that at most 88 are ever in use, and checks it. */
+/* The array of objects has MAX_OBJECTS places. In play at most 32 are
+ * in use (8 rows of 4, at the top levels); tests/t_rules.c checks that,
+ * and that even a level table made to fill it (the slowest speed with
+ * the most rows) needs only 88. */
 #define MAX_OBJECTS 96
+
+/* Score: a cell is worth CELL_SCORE; one object in CELL_ODDS is a cell. */
+#define CELL_SCORE  50
+#define CELL_ODDS   8
 
 /* The levels of speed: WORLD.C has the table. */
 #define WORLD_LEVELS 8
@@ -104,7 +123,7 @@ typedef struct {
 void world_start(unsigned seed);      /* a new run, its random numbers from seed */
 void world_step(const Input *in);     /* move the world on by one step */
 int  world_over(void);                /* 1 once the run has ended */
-long world_score(void);               /* the run's score so far */
+long world_score(void);               /* the run's score so far (a long: see below) */
 int  world_level(void);               /* 0 at the start, up to WORLD_LEVELS - 1 */
 Fixed world_speed(void);              /* how far everything comes nearer each step */
 int  world_events(void);              /* the EVENT_ bits of the last step */
@@ -112,5 +131,11 @@ int  world_events(void);              /* the EVENT_ bits of the last step */
 const Craft *world_craft(void);       /* the craft, to read */
 int  world_count(void);               /* how many objects there are */
 const Object *world_object(int i);    /* object i: 0 is the farthest */
+Fixed hit_size(const Object *o);      /* the width of o's hit box */
+
+/* A long is 32 bits in DJGPP: up to 2147483647. A run scores at most
+ * about 700 points a second (8 a step at the top level, 71.4 steps a
+ * second, and the cells), so one run would have to last about 35 days
+ * to go past it. */
 
 #endif

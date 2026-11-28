@@ -34,6 +34,8 @@ int main(void)
     CHECK("7 / -2 = -3.5", fix_div(fix_from_int(7), fix_from_int(-2)) == -896);
     CHECK("1 / 3 = 0.33203125 (85/256), cut short, not rounded",
           fix_div(FIX_ONE, fix_from_int(3)) == 85);
+    CHECK("-1 / 3 = -85/256: cut towards zero, so not -86",
+          fix_div(-FIX_ONE, fix_from_int(3)) == -85);
     CHECK("3.5 / 2 = 1.75 (896 / 512 is 448, FIXED.H's example)", fix_div(896, 512) == 448);
     CHECK("3.375 / 1.5 = 2.25",fix_div(864, 384) == 576);
     CHECK("x / 1 = x", fix_div(-12345, FIX_ONE) == -12345);

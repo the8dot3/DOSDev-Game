@@ -119,7 +119,7 @@ int main(void)
 {
     Box b, e, e2;
     Sprite glyph;
-    int ok, mid, i, z, sx, sy;
+    int ok, mid, i, k, z, sx, sy;
     long before;
 
     printf("A sprite at 1:1 (DRAW.C)\n");
@@ -143,7 +143,10 @@ int main(void)
         sprite_draw(&screen_, &rock_sprite[2], b, 3 * COLOURS);
         CHECK("dimmed 3 levels, each pixel is its ink plus 3 * COLOURS",
               matches_text(&rock_sprite[2], 30, 20, 3 * COLOURS));
-        CHECK("...and nothing else is touched", drawn(BACK) < 48 * 48 && border_untouched());
+        for (k = 0, i = 0; i < 48 * 48; i++)
+            k += rock_sprite[2].rows[i / 48][i % 48] != '.';
+        CHECK("...and nothing else is touched: as many pixels drawn as the picture has characters not '.'",
+              drawn(BACK) == k && border_untouched());
     }
 
     printf("Perspective (DRAW.C)\n");

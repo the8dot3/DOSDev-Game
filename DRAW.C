@@ -29,28 +29,46 @@
  * unit, and every picture in SPRITES.C is drawn at its size there. A
  * rock at FAR_Z (1024) is 1/16 of that, and at NEAR_Z (16) 4 times it.
  *
- * The range: x * F must fit in 32 bits. x is at most a few hundred units
- * (a few hundred thousand as Fixed), times 128: far inside 2^31.
+ * The range: x * F must fit in 32 bits. The objects WORLD.C makes stay
+ * within LANE_X (64) units of the middle across and LANE_Y (40) up and
+ * down: 64 * 256 * 128 is 2097152, far inside 2^31.
  *
  * Lesson 2: drawing a picture at any size, by nearest pixel. For each
- * screen pixel, ask which picture pixel lands there, and copy it. Going
- * along a row, that source position moves by the same amount for each
- * screen pixel: the step, picture pixels per screen pixel. A 48-pixel
- * rock drawn 96 wide has a step of 0.5 (each picture pixel twice); drawn
- * 24 wide, a step of 2 (every other one). So the loop adds the step and
- * never multiplies or divides; the one divide that finds the step is
- * done once per picture, not once per pixel.
+ * screen pixel, ask which picture pixel lands there, and copy it. The
+ * middle of screen pixel i of a box b.w wide is at i + 1/2; in a
+ * picture w pixels wide that is at (i + 1/2) * w / b.w. Going along a
+ * row, that place moves by the same amount for each screen pixel: the
+ * step, w / b.w, picture pixels per screen pixel. A 48-pixel rock drawn
+ * 96 wide has a step of 0.5 (each picture pixel twice); drawn 24 wide,
+ * a step of 2 (every other one). So the loop adds the step and never
+ * multiplies or divides; the two divides that find the steps, across
+ * and down, are done once per picture, not once per pixel.
  *
- * The step is kept in fixed point with 16 bits of fraction, not FIXED.H's
- * 8. The step is added up to 320 times along a row, and its error with
- * it: 1/256 of a pixel, 320 times, is more than a whole pixel, so the
- * last column could be read from the wrong place, or past the picture's
- * end. 1/65536, 320 times, is under 1/200 of a pixel. The size of the
- * fraction is chosen by how often the error is added up.
+ * The step is kept in fixed point with 24 bits of fraction, not FIXED.H's
+ * 8, because its error is added up once for each screen pixel of the
+ * box: up to 192 times for anything WORLD.C makes, and 3072 times for a
+ * rock 1 unit away. The step w / b.w rarely comes out even (48 / 7 is
+ * 6.857...), so it is rounded up, and so is the half step it starts
+ * with: every place the loop reaches is then at or just past the exact
+ * one, never short of it. That matters when the exact place is a whole
+ * number, the border between two picture pixels: the exact sum says
+ * the second, and a place a hair short would give the first. Just past
+ * is harmless if the hair stays small. Each step adds less than 2^-24
+ * of a pixel to it, so over a box b.w wide it stays under b.w / 2^24;
+ * an exact place that is not on a border is at least 1 / (2 * b.w)
+ * from the next one, and the last is w / (2 * b.w) from the picture's
+ * end. For any box up to 2896 pixels wide the hair is the smaller, so
+ * every pixel is the exact one and the last read is inside the picture.
+ * (With 16 bits of fraction that holds only up to 181 pixels.)
+ * tests/t_scale.c checks every pixel of many sizes against the exact
+ * sum. The pictures must be under 128 pixels wide and high, so that w
+ * times 2^24 fits in 31 bits; the largest is 48.
  */
 #define SDL_MAIN_NOIMPL
 #include "GFX.H"
 #include "DRAW.H"
+
+#define FRAC 24              /* bits of fraction in the sprite loop (lesson 2) */
 
 long draw_pixels;
 
@@ -67,12 +85,15 @@ Canvas screen_canvas(void)
 /* Where a thing at (x, y, z), w by h units, is on the screen: the box b.
  * Returns 0 if there is nothing to draw: behind the viewer or too near
  * (z under MIN_Z: WORLD.C removes objects long before, at 16 units; this
- * keeps the sums below in range for anything), or less than a pixel.
+ * keeps the sums below in range for anything WORLD.C makes), or less
+ * than a pixel.
  *
  * Every number here is Fixed and has one 256 in it; each division is
  * one Fixed by another, so the 256s cancel and the answers are pixels.
  * C's "/" cuts towards zero, the same on both sides of the middle, so a
- * scene that is the same on the left and the right is drawn that way. */
+ * scene that is the same on the left and the right is drawn that way,
+ * to within a pixel for boxes of an odd width (b->w / 2 leaves the
+ * extra pixel on the right on both sides). */
 int project(Fixed x, Fixed y, Fixed z, Fixed w, Fixed h, Box *b)
 {
     int sx, sy;
@@ -111,12 +132,11 @@ int depth_dim(Fixed z)
  * the picture. Then the loops, which touch only pixels on the canvas,
  * so they never ask "is this one on the screen?".
  *
- * The positions in the picture, u across and v down, are in 16.16 fixed
- * point (65536 to a picture pixel). Each starts half a step in, so the
+ * The positions in the picture, u across and v down, are in 8.24 fixed
+ * point (2^24 to a picture pixel). Each starts half a step in, so the
  * pixel taken is the one under the middle of each screen pixel; that
  * keeps the picture centred in its box and, at 1:1, takes picture pixel
- * i for screen pixel i exactly. The last one read is under the middle
- * of the last screen pixel: always inside the picture. */
+ * i for screen pixel i exactly. */
 void sprite_draw(const Canvas *c, const Sprite *s, Box b, int dim)
 {
     int x0, x1, y0, y1, y;
@@ -137,23 +157,27 @@ void sprite_draw(const Canvas *c, const Sprite *s, Box b, int dim)
     if (x0 >= x1 || y0 >= y1)
         return;
 
-    /* Picture pixels per screen pixel, the two divides of the drawing. */
-    step_u = ((int32_t)s->w << 16) / b.w;
-    step_v = ((int32_t)s->h << 16) / b.h;
-    /* Where column x0 and row y0 fall in the picture: skip the columns
-     * and rows cut off at the left and the top. (x0 - b.x) is less than
-     * b.w, so these stay under s->w * 65536: no overflow. */
-    u0 = step_u / 2 + (x0 - b.x) * step_u;
-    v = step_v / 2 + (y0 - b.y) * step_v;
+    /* Picture pixels per screen pixel, the two divides of the drawing,
+     * each rounded up (lesson 2): (a + b - 1) / b is a / b rounded up. */
+    step_u = (((int32_t)s->w << FRAC) + b.w - 1) / b.w;
+    step_v = (((int32_t)s->h << FRAC) + b.h - 1) / b.h;
+    /* Where column x0 and row y0 fall in the picture: half a step in,
+     * rounded up, then the columns and rows cut off at the left and the
+     * top skipped. (x0 - b.x) is less than b.w, so these stay under
+     * s->w * 2^24 plus a little: no overflow. */
+    u0 = (step_u + 1) / 2 + (x0 - b.x) * step_u;
+    v = (step_v + 1) / 2 + (y0 - b.y) * step_v;
     draw_pixels += (long)(x1 - x0) * (y1 - y0);
 
     for (y = y0; y < y1; y++, v += step_v) {
-        const char *src = s->rows[v >> 16];        /* the picture's row */
+        const char *src = s->rows[v >> FRAC];      /* the picture's row */
         unsigned char *dst = c->pixels + y * c->pitch + x0;
         unsigned char *end = dst + (x1 - x0);      /* one past the last */
         int32_t u = u0;
         for (; dst < end; dst++, u += step_u) {
-            unsigned char colour = ink[(unsigned char)src[u >> 16]];
+            /* & 127: the ink has 128 places, and a character above 127
+             * (none is, tests/t_hud.c checks) must not read past them. */
+            unsigned char colour = ink[src[u >> FRAC] & 127];
             if (colour)                             /* 0: see-through */
                 *dst = (unsigned char)(colour + dim);
         }

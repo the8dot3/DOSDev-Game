@@ -93,8 +93,10 @@ int main(void)
         }
         for (same = 1, k = 1; k <= last; k++) {
             int found = -1;
+            /* A tune started in step k is written down with the steps
+             * counted before that step's sound_step: k - 1. */
             for (i = 0; i < spk_count && i < SPK_KEPT; i++)
-                if (spk_calls[i].step == k && (t = starts(spk_calls[i].hz)) >= 0)
+                if (spk_calls[i].step == k - 1 && (t = starts(spk_calls[i].hz)) >= 0)
                     found = t;
             if (found != want[k]) {
                 printf("        step %ld: tune %d started, %d wanted\n", k, found, want[k]);
@@ -107,5 +109,24 @@ int main(void)
         CHECK("...and the run ended where it did, a step at a time", state == OVER && world_over());
         sound_done();
     }
+
+    /* 3. The best is written once, after the steps, not inside them. */
+    world_start(SEED);
+    sound_init();
+    best = 0;
+    save_path(save_file, sizeof save_file, 0);
+    remove("STARLANE.SAV");
+    {
+        int state = PLAYING;
+        Input in = { 0, 0, 0, 0 };
+        for (k = 0; state == PLAYING && k < MOST; k += 5)
+            state = run_steps(state, 5, &in);
+        CHECK("a run that ends with a new best: run_steps writes no file, it only marks the best as due",
+              state == OVER && new_best && store_due && !fopen("STARLANE.SAV", "rb"));
+        keep_best();
+        CHECK("...and keep_best, after the steps, writes it once",
+              save_load("STARLANE.SAV") == world_score() && !store_due);
+    }
+    sound_done();
     return check_done();
 }

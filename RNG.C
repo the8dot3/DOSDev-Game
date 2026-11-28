@@ -62,12 +62,16 @@ void rng_seed(unsigned seed)
  * more likely by 1 in 4 million: nothing you would see in a game, but
  * it can be put right in two lines, so it is.
  *
- * The fix: the x from 0 up to the last whole multiple of count are fair,
- * so an x above them is thrown away and another drawn. 4294967296 %
- * count, the unfair part, is "(0 - count) % count" in 32-bit unsigned
- * sums, where 0 - count wraps round to 4294967296 - count. For a count of
+ * The fix: take the largest multiple of count that is no more than
+ * 4294967296. The x below it are fair: each answer comes from the same
+ * number of them. The few x at or above it (4294967296 % count of them)
+ * are the unfair part, so such an x is thrown away and another drawn.
+ * In 32-bit unsigned sums, 4294967296 % count is "(0 - count) % count",
+ * where 0 - count wraps round to 4294967296 - count. For a count of
  * 1000, 296 of the four billion are thrown away: a second draw is needed
- * about once in 14 million calls.
+ * about once in 14 million calls. For a count near 2^32 the unfair part
+ * is large: tests/t_rng.c uses one of 3147483648, where without the fix
+ * the first third of the answers would come up twice as often.
  *
  * Another fair-enough way is (x * count) >> 32, in 64 bits, with no
  * loop; we keep to 32-bit sums here, each one instruction on a 386. */

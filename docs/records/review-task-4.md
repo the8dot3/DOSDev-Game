@@ -1,0 +1,13 @@
+# Starlane: review of Task 4 (sound and the best score). Fix all, test first. Nothing critical.
+
+IMPORTANT
+28. SAVE.C ~151-158: when the first rename fails, the old file is removed and the rename retried; if the retry fails too, the temporary file is also removed, so both copies are gone, while the comment (~44-47) says the new best is still whole in STARLANE.TMP. After the old file has been removed, never remove the temporary file: return -1 and keep it (the load path now recovers from a lone STARLANE.TMP). Only remove the old file when the first rename failed because the name exists. Reword the comment so it is true. Add a test with a rename-failure hook.
+29. MAIN.C ~92-97 and SOUND.C ~98-110: a tune started by a key (the title's tick, the Esc hit tone) loses its first step, because the same frame's first sound_step counts it; the one-step tick is silenced at once. A tune must sound for its full first note whoever starts it: fix it in one place (a "just started" flag skipped by the next sound_step, or count from the step after the start) so events and keys behave the same. Test: the tick sounds for its whole length.
+30. The hardware port writes (SOUND.C ~243-256) have no test: changing the command byte, dropping the read-modify-write of port 61h, or swapping the low and high byte all pass. Put the writes behind two tiny functions (`spk_out(port, value)`, `spk_in(port)`), real on DOS and recording in the test build, and compile the real sequence in every build. Tests: "43h gets B6h, then 42h the low byte, then the high byte, then 61h gets old | 3", and silence clears bits 0 and 1 and keeps the others (give the fake port 61h a value with other bits set).
+MINOR
+31. SOUND.C ~156-165: an old handler of SIG_IGN must stay ignored (return after silencing), not be turned into the default action.
+32. The SIGILL test passes even if SOUND.C never installs a SIGILL handler: make the child prove the speaker was silenced before it died.
+33. SAVE.C ~26, ~55: "1 to 19 digits" is true only for a 64-bit long; on DOS a long is 32 bits (10 digits). Say both.
+34. SAVE.C ~162-174 save_path: guard a buffer smaller than the name. SAVE.C ~111: terminate the buffer before strspn.
+35. SOUND.C lesson: one sentence on why a square wave makes a sound (the cone is pushed out while the output is high and pulled back while it is low, so 440 pushes a second is a 440 Hz tone); and the clock is a 14.31818 MHz crystal divided by 12.
+36. Tests: a folder name with a dot in save_path; a save file of exactly the buffer's size; an fclose failure (the hook fails only fwrite today); the atexit registration (removing it is only caught by a compiler warning).

@@ -44,6 +44,14 @@ typedef struct {
 extern SpkCall spk_calls[SPK_KEPT];   /* the first SPK_KEPT calls */
 extern int spk_count;                 /* calls so far: set it to 0 to start again */
 extern long spk_steps;                /* sound_step calls so far */
+/* ...and each port write that spk_freq and spk_off make, in order. */
+typedef struct {
+    int port, value;
+} SpkPort;
+extern SpkPort spk_ports[SPK_KEPT];
+extern int spk_port_count;            /* writes so far: set it to 0 to start again */
+extern unsigned char spk_port61;      /* port 61h as the tests' "hardware" holds it */
+extern int spk_trace_fd;              /* when not -1, each write also goes to this file */
 #endif
 
 #endif

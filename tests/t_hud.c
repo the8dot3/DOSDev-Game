@@ -87,15 +87,22 @@ static int words_found(const char *text)
 static void keep(void) { memcpy(frame, gfx_pixels8, sizeof frame); }
 
 /* Every character of s is '.' or has an ink from 1 to COLOURS - 1. */
+static int rows_whole(const Sprite *s)
+{
+    int j;
+    for (j = 0; j < s->h; j++)
+        if ((int)strlen(s->rows[j]) != s->w)
+            return 0;
+    return 1;
+}
+
 static int inks_defined(const Sprite *s)
 {
     int i, j;
     if (s->ink['.'] != 0)
         return 0;
     for (j = 0; j < s->h; j++) {
-        if ((int)strlen(s->rows[j]) != s->w)
-            return 0;
-        for (i = 0; i < s->w; i++) {
+        for (i = 0; i < s->w && s->rows[j][i]; i++) {
             int c = (unsigned char)s->rows[j][i];
             if (c >= 128 || (c != '.' && (s->ink[c] < 1 || s->ink[c] >= COLOURS)))
                 return 0;
@@ -113,16 +120,22 @@ int main(void)
     int ok, i, c, k, x, y;
 
     printf("The palette and the inks (PALETTE.C, SPRITES.C, FONT.C)\n");
-    for (ok = 1, i = 0; i < 2; i++)
-        ok = ok && inks_defined(&craft_sprite[i]) && inks_defined(&cell_sprite[i]);
-    for (i = 0; i < 3; i++)
-        ok = ok && inks_defined(&rock_sprite[i]);
-    for (i = 0; glyphs[i]; i++)
-        ok = ok && font_glyph(glyphs[i], font_white, &g) && inks_defined(&g)
-                && font_glyph(glyphs[i], font_gold, &g) && inks_defined(&g)
-                && g.w == GLYPH_W && g.h == GLYPH_H;
-    CHECK("every character of every picture is '.' or a colour from 1 to 31", ok);
-    CHECK("...and the rows are as long as the picture is wide", ok);
+    {
+        const Sprite *all[7] = { &craft_sprite[0], &craft_sprite[1], &cell_sprite[0], &cell_sprite[1],
+                                 &rock_sprite[0], &rock_sprite[1], &rock_sprite[2] };
+        int whole = 1;
+        for (ok = 1, i = 0; i < 7; i++) {
+            ok = ok && inks_defined(all[i]);
+            whole = whole && rows_whole(all[i]);
+        }
+        for (i = 0; glyphs[i]; i++) {
+            ok = ok && font_glyph(glyphs[i], font_white, &g) && inks_defined(&g)
+                    && font_glyph(glyphs[i], font_gold, &g) && inks_defined(&g);
+            whole = whole && rows_whole(&g) && g.w == GLYPH_W && g.h == GLYPH_H;
+        }
+        CHECK("every character of every picture is '.' or a colour from 1 to 31", ok);
+        CHECK("...and the rows are as long as the picture is wide", whole);
+    }
     for (ok = 1, c = 0; c < COLOURS; c++)
         ok = ok && (c == C_SHADOW || palette_rgb[c][0] + palette_rgb[c][1] + palette_rgb[c][2] > 0);
     CHECK("every colour in the table is given (only the shadow is black)", ok);
@@ -203,6 +216,34 @@ int main(void)
     draw_note("Sound off");
     keep();
     CHECK("a note over the screen: \"Sound off\", centred", words_found("Sound off"));
+
+    /* The note must cover nothing that matters: the craft, even at the
+     * bottom of the lane, and the speed bar. The playing screen is drawn
+     * with the craft held down to the lane's edge, then again with the
+     * note on it; every pixel the note changed must be below the craft's
+     * lowest row and above the bar. */
+    {
+        static unsigned char without[W * H];
+        Input down = { 0, 0, 0, 1 };
+        Box cb;
+        int lowest, changed = 0, outside = 0;
+        world_start(1);
+        for (i = 0; i < 40; i++)
+            world_step(&down);
+        project(world_craft()->x, world_craft()->y, CRAFT_Z, fix_from_int(CRAFT_W),
+                fix_from_int(CRAFT_H), &cb);
+        lowest = cb.y + cb.h - 1;
+        draw_playing(0, 0, 0);
+        memcpy(without, gfx_pixels8, sizeof without);
+        draw_note("Sound off");
+        for (i = 0; i < W * H; i++)
+            if (gfx_pixels8[i] != without[i]) {
+                changed++;
+                outside += i / W <= lowest || i / W >= BAR_Y;
+            }
+        CHECK("the note goes below the craft at its lowest (row 187) and above the speed bar",
+              world_craft()->y == -fix_from_int(LANE_Y) && lowest == 187 && changed > 20 && outside == 0);
+    }
 
     gfx_close();
     return check_done();

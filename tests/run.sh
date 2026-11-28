@@ -13,6 +13,9 @@
 # read their pixels. t_sound.c steps tunes and reads what SOUND.C's test
 # build wrote down instead of sounding the speaker; t_save.c writes and
 # damages save files; t_events.c plays a run through MAIN.C's steps.
+# t_fair.c is a player that steers the real craft through 300 runs;
+# t_stars.c checks where each star is drawn; t_scale.c checks every pixel
+# of pictures drawn at many sizes against the exact sum.
 set -u
 P="$(cd "$(dirname "$0")/.." && pwd)"; W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
 pass=0; failed=0
@@ -85,6 +88,7 @@ test_c t_fixed
 test_c t_rng "$P/RNG.C"
 test_c t_world "$P/RNG.C"
 test_c t_rules "$P/RNG.C"
+test_c t_fair "$P/RNG.C"
 test_c t_sound "$P/SOUND.C"
 test_c t_save "$P/SAVE.C"
 # GFXHOST.C is found beside the host GFX.C, in $W; GFX.H in the project.
@@ -96,6 +100,8 @@ test_c t_events "$W/GFX.C" "$P/RNG.C" "$P/WORLD.C" "$P/SOUND.C" "$P/SAVE.C" $PIC
 # t_draw.c includes WORLD.C itself (by way of world.h), to set up scenes.
 # shellcheck disable=SC2086
 test_c t_draw "$W/GFX.C" "$P/RNG.C" $PICTURE
+test_c t_stars "$W/GFX.C" "$P/RNG.C" "$P/DRAW.C"
+test_c t_scale "$W/GFX.C" "$P/DRAW.C" "$P/SPRITES.C"
 # shellcheck disable=SC2086
 test_c t_hud "$W/GFX.C" "$P/RNG.C" "$P/WORLD.C" $PICTURE
 

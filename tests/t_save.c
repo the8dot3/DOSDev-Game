@@ -159,6 +159,52 @@ int main(void)
     CHECK("the disk full before a byte is written: -1, and the old file intact",
           round == -1 && save_load(FILE_) == 777 && !exists("STARLANE.TMP"));
     CHECK("an old file is replaced by a new one", save_store(FILE_, 778) == 0 && save_load(FILE_) == 778);
+    save_close_fails = 1;          /* the last of the data fails as the file is closed */
+    round = save_store(FILE_, 1000);
+    save_close_fails = 0;
+    CHECK("the close fails (a full disk can show only there): -1, the old file intact, no temporary file",
+          round == -1 && save_load(FILE_) == 778 && !exists("STARLANE.TMP"));
+
+    printf("A rename that fails, and what is left (SAVE.C, lesson 2)\n");
+    save_rename_fails = 1;         /* DOS: the name is taken, so the first rename fails */
+    round = save_store(FILE_, 779);
+    CHECK("the first rename fails because the old file is there: it is removed, the second works",
+          round == 0 && save_load(FILE_) == 779 && !exists("STARLANE.TMP") && save_rename_fails == 0);
+    save_rename_fails = 2;         /* both fail: as if the PC stopped between them */
+    round = save_store(FILE_, 780);
+    save_rename_fails = 0;
+    CHECK("both renames fail: -1, the old file gone, and the new best kept whole in STARLANE.TMP",
+          round == -1 && !exists(FILE_) && exists("STARLANE.TMP"));
+    CHECK("...which the next load reads, and finishes the rename: 780, from STARLANE.SAV",
+          save_load(FILE_) == 780 && exists(FILE_) && !exists("STARLANE.TMP") && save_load(FILE_) == 780);
+    remove(FILE_);
+    save_rename_fails = 1;         /* a rename that fails with no old file in the way */
+    round = save_store(FILE_, 781);
+    save_rename_fails = 0;
+    CHECK("a rename that fails with no old file in the way: -1, and the temporary file removed",
+          round == -1 && !exists(FILE_) && !exists("STARLANE.TMP"));
+    put("STARLANE.TMP", "123\n4\n", 6);
+    CHECK("a lone STARLANE.TMP that is damaged: 0, and it is left alone",
+          save_load(FILE_) == 0 && !exists(FILE_) && exists("STARLANE.TMP"));
+    save_store(FILE_, 782);
+    snprintf(text, sizeof text, "990\n%u\n", check_of("990"));
+    put("STARLANE.TMP", text, strlen(text));
+    CHECK("STARLANE.SAV and a whole STARLANE.TMP both there: the .SAV is the best (782)",
+          save_load(FILE_) == 782);
+    remove("STARLANE.TMP");
+    mkdir("a.b", 0777);
+    CHECK("a folder with a dot in its name (a.b/): the temporary file is a.b/STARLANE.TMP",
+          save_store("a.b/" FILE_, 42) == 0 && save_load("a.b/" FILE_) == 42 && !exists("a.b/STARLANE.TMP")
+          && !exists("a.TMP"));
+    memset(bad, '1', 64);
+    put("long.sav", bad, 64);
+    CHECK("a file of exactly 64 bytes, the buffer's size: 0", save_load("long.sav") == 0);
+    snprintf(text, sizeof text, "%s\n%u\n", "1234567", check_of("1234567"));
+    memset(bad, ' ', 64);
+    memcpy(bad, text, strlen(text));
+    put("long.sav", bad, 63);
+    CHECK("...and one of 63 bytes with spaces after a good score: 0 (nothing may follow)",
+          save_load("long.sav") == 0);
 
     printf("Where the file is (save_path)\n");
     save_path(path, sizeof path, "C:/GAMES/STARLANE.EXE");
@@ -173,5 +219,11 @@ int main(void)
     CHECK("no argv[0] at all: the current folder", !strcmp(path, FILE_));
     save_path(path, 20, "C:/A/VERY/LONG/PATH/STARLANE.EXE");
     CHECK("a folder too long for the space: the current folder", !strcmp(path, FILE_));
+    save_path(path, sizeof path, "C:\\GAMES.V2\\STARLANE.EXE");
+    CHECK("a folder with a dot in its name: C:\\GAMES.V2\\STARLANE.SAV", !strcmp(path, "C:\\GAMES.V2\\STARLANE.SAV"));
+    memset(path, 'x', sizeof path);
+    save_path(path, 5, "C:/G/STARLANE.EXE");
+    CHECK("a space too small for the name itself: an empty name, and nothing written past it",
+          path[0] == 0 && path[5] == 'x');
     return check_done();
 }

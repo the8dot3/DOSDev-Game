@@ -37,7 +37,7 @@ static int frames_shown(void)
 /* How many pixels of frame i, in rows y to y + 7, are in colour c: for
  * words, which gfx_text draws 8 rows high in one colour. "NEW BEST" is
  * drawn at row 100 in C_CELL3, and the "Sound on" or "Sound off" note
- * at row 176 in C_TEXT2 (HUD.C); nothing else on those screens has
+ * at row NOTE_Y in C_TEXT2 (HUD.C); nothing else on those screens has
  * those colours on those rows (the stars are C_STAR and C_STARBLUE). */
 static int words_lit(int i, int y, int c)
 {
@@ -72,13 +72,15 @@ static long file_bytes(const char *path, char *buf, size_t size)
     return n;
 }
 
-/* How many pixels of frame i are not black. */
-static int lit(int i)
+/* How many pixels of frame i are stars farther than 128 units: white or
+ * pale blue at a dimmed level (PALETTE.C). No words or pictures on the
+ * screens are ever dimmed, so these are stars and nothing else. */
+static int stars_lit(int i)
 {
     const unsigned char *f = gfxhost_frame(i);
     int p, n = 0;
     for (p = 0; f && p < 320 * 200; p++)
-        n += f[p] != 0;
+        n += f[p] >= COLOURS && (f[p] % COLOURS == C_STAR || f[p] % COLOURS == C_STARBLUE);
     return n;
 }
 
@@ -94,7 +96,8 @@ int main(void)
     bank = 0;
     CHECK("28 ms is two", steps_due(&bank, 28) == 2 && bank == 0);
     bank = 0;
-    CHECK("200 ms is five, not 14: the cap", steps_due(&bank, 200) == 5);
+    CHECK("200 ms is five, not 14: the cap, with the 4 ms past a whole step kept (200 = 14 x 14 + 4)",
+          steps_due(&bank, 200) == 5 && bank == 4);
     CHECK("...and the rest of a stall is dropped, not owed", steps_due(&bank, 0) == 0);
     bank = 0;
     CHECK("0 ms is none", steps_due(&bank, 0) == 0 && bank == 0);
@@ -121,8 +124,8 @@ int main(void)
     CHECK("...having shown one frame for each of frames 0 to 121", frames_shown() == 122);
     CHECK("...and closed the screen once", gfxhost_closes == 1);
     CHECK("the run lasted 114 world steps: 1602 ms / 14", world_score() == 114);
-    CHECK("the title has stars and text on it", lit(1) > 50);
-    CHECK("game over has them too", lit(110) > 50);
+    CHECK("the title has stars on it (at least 40 far ones, of 128)", stars_lit(1) >= 40);
+    CHECK("game over has them too", stars_lit(110) >= 40);
     CHECK("...and they move: frame 119 is not frame 103 (the words are the same)",
           memcmp(gfxhost_frame(103), gfxhost_frame(119), 64000) != 0);
     CHECK("with no save file the best was 0, so 114 is a new best: it is stored",
@@ -161,12 +164,12 @@ int main(void)
           words_lit(base + 102, 100, C_CELL3) == 0);
     file_bytes("STARLANE.SAV", after, sizeof after);
     CHECK("...and the file is untouched, byte for byte", !strcmp(before, after));
-    CHECK("M on the title shows a note at once", words_lit(base + 1, 176, C_TEXT2) > 20);
-    CHECK("...still there 58 frames (928 ms) later", words_lit(base + 59, 176, C_TEXT2) > 20);
-    CHECK("...gone after a second (frame 70: 1104 ms)", words_lit(base + 70, 176, C_TEXT2) == 0);
+    CHECK("M on the title shows a note at once", words_lit(base + 1, NOTE_Y, C_TEXT2) > 20);
+    CHECK("...still there 58 frames (928 ms) later", words_lit(base + 59, NOTE_Y, C_TEXT2) > 20);
+    CHECK("...gone after a second (frame 70: 1104 ms)", words_lit(base + 70, NOTE_Y, C_TEXT2) == 0);
     CHECK("M again on game over shows a note: a different one (on, not off)",
-          words_lit(base + 103, 176, C_TEXT2) > 20
-          && words_lit(base + 103, 176, C_TEXT2) != words_lit(base + 1, 176, C_TEXT2));
+          words_lit(base + 103, NOTE_Y, C_TEXT2) > 20
+          && words_lit(base + 103, NOTE_Y, C_TEXT2) != words_lit(base + 1, NOTE_Y, C_TEXT2));
     CHECK("...and sound is on again after the two", sound_enabled());
 
     /* A run left to itself: no arrows, so a rock ends it. Its seed is

@@ -24,11 +24,15 @@
 /* The levels. Every 600 steps survived (8.4 seconds) the lane gets
  * faster, and the rows come more often and hold more, until the last
  * level, reached after a minute. A row comes every interval steps, so
- * rows start speed * interval units apart: 160 at the start, never
- * less than 132 (the last level), and they keep that distance, as all
- * move together. Nothing moves faster than 11 units a step, so two rows
- * reach the craft at least 12 steps apart; the fairness rule (row_new)
- * counts on that. */
+ * within a level rows start speed * interval units apart: 160 at the
+ * start, never less than 132 (the last level), and they keep that
+ * distance, as all move together. Across a level change it is no less:
+ * the wait for the next row was set at the old, slower level, and some
+ * of it is run at the new speed, so the gap only grows (a row made just
+ * before the last level is at least 140 behind the one before). At 11
+ * units a step, the fastest, a gap of 132 takes 12 steps to close, and
+ * 140 takes 12.7: so two rows reach the craft at least 12 steps apart.
+ * The fairness rule (row_new) counts on that. */
 typedef struct {
     long from;        /* steps survived when this level starts */
     Fixed speed;      /* units everything comes nearer each step */
@@ -70,18 +74,31 @@ static void set_level(int n)
 }
 
 /* Easing. The craft's speed moves towards the speed the keys ask for
- * (CRAFT_SPEED one way or the other, or 0) by CRAFT_ACCEL a step, and
- * no further. Holding a key: 0.5, 1, 1.5, then 2 units a step, full
- * speed after 4 steps (56 ms), 5 units gone. Letting go: 1.5, 1, 0.5,
- * 0, so it glides 3 units more and stops. Both keys ask for 0, so they
- * cancel, and stop the craft as letting go does. Small, quick changes
- * of speed like these feel smooth, and a tap still moves it a little. */
+ * (want: CRAFT_SPEED one way or the other, or 0 with no key or both) by
+ * CRAFT_ACCEL a step, and stops there, without going past it. A key
+ * held for 4 steps, then let go for 3 (speed v and place x, in units):
+ *
+ *     step   1    2    3    4    5    6    7
+ *     v     0.5  1    1.5  2    1.5  1    0.5   (then 0)
+ *     x     0.5  1.5  3    5    6.5  7.5  8
+ *
+ * So full speed after 4 steps (56 ms), and it glides 3 units more and
+ * stops. Both keys ask for 0, so they stop it as letting go does. Small,
+ * quick changes of speed like these feel smooth, and a tap still moves
+ * it a little. */
 static Fixed ease(Fixed v, int minus, int plus)
 {
     Fixed want = (plus - minus) * CRAFT_SPEED;
-    if (v < want)
-        return v + CRAFT_ACCEL < want ? v + CRAFT_ACCEL : want;
-    return v - CRAFT_ACCEL > want ? v - CRAFT_ACCEL : want;
+    if (v < want) {
+        v += CRAFT_ACCEL;              /* faster to the right... */
+        if (v > want)
+            v = want;                  /* ...but not past what was asked */
+    } else if (v > want) {
+        v -= CRAFT_ACCEL;
+        if (v < want)
+            v = want;
+    }
+    return v;
 }
 
 /* Move p by v, but not past limit either way. At the edge the speed
@@ -107,18 +124,28 @@ static void craft_step(const Input *in)
     move(&craft.y, &vy, LANE_Y);
 }
 
-/* 1 if o, at the craft's depth, overlaps it. Both are rectangles on
- * that plane; they overlap when their middles are nearer, across and
- * up, than half their two widths added. Twice the distance is compared
- * with the whole widths, which needs no dividing. Just touching is not
- * overlapping. */
+/* The width of an object's hit box (WORLD.H says why it is smaller
+ * than the picture): a cell's whole picture, a rock's middle three
+ * quarters. 8, 16 and 24 units give 6, 12 and 18. */
+Fixed hit_size(const Object *o)
+{
+    return o->kind == CELL ? o->size : o->size * 3 / 4;
+}
+
+/* 1 if o, at the craft's depth, overlaps it. Both hit boxes are
+ * rectangles on that plane; they overlap when their middles are nearer,
+ * across and up, than half their two widths added. Twice the distance
+ * is compared with the whole widths, which needs no dividing. Just
+ * touching is not overlapping. For a small rock (6 units) and the craft
+ * (12 by 6): it hits when its middle is less than 9 units across and 6
+ * up or down from the craft's. */
 static int touches(const Object *o)
 {
-    Fixed dx = o->x - craft.x, dy = o->y - craft.y;
+    Fixed dx = o->x - craft.x, dy = o->y - craft.y, hit = hit_size(o);
     if (dx < 0) dx = -dx;
     if (dy < 0) dy = -dy;
-    return 2 * dx < o->size + fix_from_int(CRAFT_W)
-        && 2 * dy < o->size + fix_from_int(CRAFT_H);
+    return 2 * dx < hit + fix_from_int(CRAFT_HIT_W)
+        && 2 * dy < hit + fix_from_int(CRAFT_HIT_H);
 }
 
 /* Every object comes nearer by speed. One that crosses the craft's
@@ -131,18 +158,21 @@ static int touches(const Object *o)
  * The array is rewritten as it is read: kept counts the objects that
  * stay, and each is copied down to objects[kept]. Those that leave (a
  * collected cell, or anything past NEAR_Z) are simply not copied, and
- * the order of the rest is kept. */
+ * the order of the rest is kept.
+ *
+ * Cells are counted as they are collected and scored after the loop,
+ * and only if no rock hit in the same step: a step with a hit scores
+ * nothing (world_step). */
 static void objects_step(void)
 {
-    int i, kept = 0, crossing;
+    int i, kept = 0, crossing, cells = 0;
     for (i = 0; i < count; i++) {
         Object o = objects[i];
         crossing = o.z >= CRAFT_Z && o.z - speed < CRAFT_Z;
         o.z -= speed;
         if (crossing && touches(&o)) {
             if (o.kind == CELL) {
-                score += 50;
-                events |= EVENT_CELL;
+                cells++;
                 continue;                 /* collected: not kept */
             }
             over = 1;
@@ -152,27 +182,52 @@ static void objects_step(void)
             objects[kept++] = o;
     }
     count = kept;
+    if (cells && !over) {
+        score += cells * CELL_SCORE;
+        events |= EVENT_CELL;
+    }
 }
 
 /* A new row at the far end, made fair.
  *
- * The fairness rule: rocks always leave a column of the lane free, the
- * corridor, from top to bottom: as wide as the craft plus GAP_MARGIN
- * on each side. Each row moves it at most CORRIDOR_DRIFT (8) units.
- * Rows reach the craft at least 12 steps apart (see levels[]), and in
- * 8 steps the craft can move 8 units and stop (see ease). The craft is
- * in the corridor when its middle is within GAP_MARGIN of the
- * corridor's. So a craft still in the corridor as one row passes can
- * always be still in it when the next does: the player is never given
- * a wall. Up and down never matter, since the corridor is the lane's
- * full height. The first row's corridor may be anywhere, but that row
- * takes 240 steps to come. (Cells may be anywhere too.)
+ * The rule: rocks always leave a column of the lane free, the corridor,
+ * from top to bottom: CRAFT_W wide plus GAP_MARGIN on each side, 24
+ * units, with no rock's picture in it. Up and down never matter, since
+ * the corridor is the lane's full height. (Cells may be anywhere.)
  *
- * A rock w wide is out of the corridor when its middle is at least
- * half + w / 2 from the corridor's middle. Its middle is chosen from
- * the whole units left of that and right of it, inside the lane, each
- * as likely. The corridor is 24 wide and the lane 128, so at least one
- * side always has room, even for a large rock. */
+ * Where the craft is safe. A rock w wide has its middle at least 12 +
+ * w / 2 from the corridor's middle, and its hit box is 3w / 4 wide, so
+ * the box's edge is at least 12 + w / 8 away: 13 units for a small rock,
+ * more for the others. The craft's box reaches CRAFT_HIT_W / 2 = 6 to
+ * each side. So the craft is safe while its middle is within 13 - 6 =
+ * 7 units of the corridor's middle: CORRIDOR_SAFE, the window.
+ *
+ * Why the craft can always follow. Each row moves the corridor at most
+ * CORRIDOR_DRIFT (8) units, and rows reach the craft at least 12 steps
+ * apart (see levels[]). Say the craft was in the window as one row
+ * passed. The worst case is that it was at the window's left edge,
+ * going left at full speed, and the next window is 8 units to the
+ * right: its left edge is 8 units from where the craft is. Hold right,
+ * and the craft's speed, step by step, is
+ *
+ *     -1.5  -1  -0.5  0  0.5  1  1.5  2  2  2  2     (units a step)
+ *
+ * which adds up to 8 in 11 steps: the craft is in the new window after
+ * 11 steps, with the 12th to spare (it is still inside after 12). Any
+ * other start is easier. So a player still in the window as one row
+ * passes can always be in it when the next one does: the game never
+ * builds a wall. The first row's corridor may be anywhere, but that row
+ * takes 240 steps to come. tests/t_rules.c steers the real craft
+ * through the worst case, and tests/t_fair.c plays 300 runs.
+ *
+ * A rock's middle is chosen from the whole units left of the corridor
+ * and right of it, inside the lane, each as likely. For example, the
+ * corridor at 20 and a medium rock (16 wide): its middle must be at
+ * least 12 + 8 = 20 from 20, so at 0 or less (left: -64 to 0, 65
+ * places) or at 40 or more (right: 40 to 64, 25 places). One number
+ * from 0 to 89 picks one of the 90: 0 to 64 go left, 65 to 89 right.
+ * The corridor is 24 wide and the lane 128, so at least one side always
+ * has room, even for a large rock. */
 static void row_new(void)
 {
     int i, kind, x, lo, hi, left, right, r, half = CRAFT_W / 2 + GAP_MARGIN;
@@ -185,8 +240,8 @@ static void row_new(void)
     /* count < MAX_OBJECTS is never false (tests/t_rules.c), but a
      * full array must not be written past, whatever the tests say. */
     for (i = 0; i < per_row && count < MAX_OBJECTS; i++) {
-        /* One object in 8 is a cell; the rest are rocks of any size. */
-        kind = rng_range(0, 7) == 0 ? CELL : rng_range(ROCK_SMALL, ROCK_LARGE);
+        /* One object in CELL_ODDS is a cell; the rest are rocks of any size. */
+        kind = rng_range(0, CELL_ODDS - 1) == 0 ? CELL : rng_range(ROCK_SMALL, ROCK_LARGE);
         if (kind == CELL) {
             x = rng_range(-LANE_X, LANE_X);
         } else {
@@ -225,9 +280,10 @@ void world_start(unsigned seed)
  * may bring a row, as any step does, but it scores nothing; the steps
  * after it do nothing at all.
  *
- * The score rule: each step survived adds the level's number plus 1:
- * 1 a step at the start, 8 at the top speed. "One point a step at
- * speed": the faster the lane, the more each step is worth. */
+ * The score rule: the points a step survived is worth are the level's
+ * number plus 1: 1 a step at level 0, 8 at level 7, the top speed. So
+ * the faster the lane, the more each step is worth. A cell adds
+ * CELL_SCORE (50). */
 void world_step(const Input *in)
 {
     events = 0;

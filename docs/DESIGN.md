@@ -73,9 +73,12 @@ the hardware back end.
   and in the Linux tests, and so the tour can teach fixed point, which the
   examples only mention.
 - Time: the loop measures how long the last frame took (`gfx_ms`), adds it
-  to a bank, and runs the world one 1/70 s step at a time until the bank
+  to a bank, and runs the world one 14 ms step at a time until the bank
   is spent (at most 5 steps a frame, so a stall cannot freeze the game).
-  Drawing happens once per frame.
+  Drawing happens once per frame. The step was planned as 1/70 s; 14 ms
+  (71.4 steps a second) is a choice, made so that the bank of whole
+  milliseconds is paid with one subtraction a step. An exact 1/70 s
+  step was possible too (compare the bank times 70 with 1000).
 - Random numbers: a small generator written in the source (xorshift), with
   a seed, so a test can replay a run exactly.
 - Sprites are drawn in the source as text, one character a pixel, with a
@@ -83,7 +86,7 @@ the hardware back end.
   scales it by nearest pixel to the size its depth gives.
 - Draw order: far things first (the objects are kept sorted by depth as
   they are made, since they all move at the same speed).
-- Collision: when an object's depth crosses the craft's, compare the two
+- Collision: when an object's depth crosses the craft's, compare the two hit boxes (smaller than the pictures)
   rectangles on the screen plane.
 - Sound: the PC speaker through the timer's channel 2 (ports 42h, 43h and
   61h), driven from the game loop with a tiny list of (frequency, steps)
@@ -101,10 +104,14 @@ the hardware back end.
 | `FIXED.H` | Fixed-point numbers: what they are and the four operations |
 | `RNG.C` | A random number generator you can read, and why a seed matters |
 | `WORLD.C`, `WORLD.H` | The rules: the craft, the objects, movement, spawning, collision, score. No drawing |
-| `SPRITES.C` | Pictures as text, and the palette |
-| `DRAW.C` | Perspective, scaling a sprite, the starfield, the score digits |
-| `SOUND.C` | The PC speaker, from the ports up |
-| `SAVE.C` | Writing and reading a small file safely |
+| `PALETTE.C` | 256 colours laid out so that shading is an addition |
+| `SPRITES.C`, `SPRITES.H` | Pictures as text, and hit boxes smaller than pictures |
+| `FONT.C` | The digits and the title's letters: a font is more sprites |
+| `DRAW.C`, `DRAW.H` | Perspective, and scaling a sprite with a fixed-point step |
+| `STARS.C` | The starfield: perspective with nothing but points |
+| `HUD.C` | The painter's order, the score, and the screens |
+| `SOUND.C`, `SOUND.H` | The PC speaker, from the ports up |
+| `SAVE.C`, `SAVE.H` | Writing and reading a small file safely |
 | `tests/` | The rules replayed with a fixed seed; drawing checked against a host back end |
 | `TOUR.md` | The course |
 

@@ -9,8 +9,19 @@
  *
  * Each picture is drawn at the size it has at the craft's depth, so
  * there it is drawn 1:1, pixel for pixel (DRAW.C says why that size).
- * Farther away DRAW.C shrinks it, nearer it grows; either way it keeps
- * the box WORLD.C tests collisions with, so what you see is what hits.
+ * Farther away DRAW.C shrinks it, nearer it grows.
+ *
+ * What you see is not quite what hits, on purpose. A rock is round, so
+ * about a third of its square picture is see-through sky, most of it in
+ * the corners; the craft's wing tips are a pixel or two thin. If the
+ * whole squares collided, a rock could end a run with a corner that
+ * shows only stars, and the player would feel cheated. So WORLD.C tests
+ * a smaller hit box: the middle three quarters of a rock's picture each
+ * way, and 24 by 12 of the craft's 32 by 16 pixels, inside its wings
+ * (WORLD.H). Games nearly always make hit boxes smaller than what is
+ * drawn, for this reason: a near miss that looks like a miss should be
+ * one. A cell is collected with its whole picture: forgiving the other
+ * way.
  *
  * The light comes from the top left, for every picture: the top left
  * edges are the light end of each ramp and the bottom right the dark

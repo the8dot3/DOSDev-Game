@@ -80,7 +80,7 @@ int main(void)
     Snapshot a, b;
     Input in = NONE;
     long before;
-    int i, ok, ok2, hits, starts;
+    int i, lv, ok, ok2, hits, starts;
     /* x after each step, in Fixed: right held for 4 steps, then let go. */
     static const int eased[] = { 128, 384, 768, 1280, 1664, 1920, 2048, 2048, 2048 };
 
@@ -110,35 +110,108 @@ int main(void)
     CHECK("a cell in the craft's path: nothing for 3 steps but the steps", world_score() == 3);
     hold(NONE, 1);
     CHECK("...then it crosses the craft's depth: exactly 50 more, and the 4th step's 1",
-          world_score() == 3 + 1 + 50 && (world_events() & EVENT_CELL));
+          world_score() == 3 + 1 + CELL_SCORE && CELL_SCORE == 50 && (world_events() & EVENT_CELL));
     CHECK("...and it is gone", world_count() == 0);
     empty();
-    /* Beside: the middles are (CRAFT_W + CELL_W) / 2 = 12 apart across,
-     * so the edges touch and do not overlap. Above: (CRAFT_H + CELL_W)
-     * / 2 = 8 apart up and down, the same. */
-    put(CELL, 12, START_Y, CRAFT_Z + 3 * speed);
-    put(CELL, 0, START_Y + 8, CRAFT_Z + 3 * speed);
+    /* Beside: the middles are (CRAFT_HIT_W + CELL_W) / 2 = 10 apart
+     * across, so the edges of the two boxes touch and do not overlap.
+     * Above: (CRAFT_HIT_H + CELL_W) / 2 = 7 apart up and down, the same. */
+    put(CELL, 10, START_Y, CRAFT_Z + 3 * speed);
+    put(CELL, 0, START_Y + 7, CRAFT_Z + 3 * speed);
     hold(NONE, 6);
     CHECK("cells that pass beside and above the craft, just touching: nothing added",
           world_score() == 6 && world_events() == 0 && world_count() == 2);
     empty();
-    put(ROCK_LARGE, -20, START_Y, CRAFT_Z + 3 * speed);
+    put(CELL, 0, START_Y - 7, CRAFT_Z + 3 * speed);
+    hold(NONE, 6);
+    CHECK("...and below it: nothing added (the distance is measured both ways up and down)",
+          world_score() == 6 && world_count() == 1);
+    empty();
+    put(ROCK_LARGE, -15, START_Y, CRAFT_Z + 3 * speed);
     hold(NONE, 6);
     CHECK("a large rock that passes beside it, just touching: the run goes on", !world_over());
+    empty();
+    put(ROCK_LARGE, 0, START_Y - 14, CRAFT_Z + 3 * speed);
+    hold(NONE, 6);
+    CHECK("a large rock 14 units below: the pictures overlap (by 2 units), the hit boxes do not",
+          !world_over());
 
-    printf("No tunnelling, at the top speed\n");
-    /* Every depth a rock can start a step at and cross in it: from the
-     * craft's own (CRAFT_Z + 0) to 1/256 short of 11 units beyond. */
-    for (ok = 1, starts = 0, i = 0; i < fix_from_int(11); i++, starts++) {
-        empty();
-        set_level(WORLD_LEVELS - 1);
-        put(ROCK_SMALL, 0, START_Y, CRAFT_Z + i);
-        world_step(&in);
-        ok = ok && world_over();
+    printf("Hit boxes: touching is safe, 1/256 of a unit nearer is not\n");
+    /* For each kind and each side, the object is put just touching the
+     * craft's hit box, then 1/256 of a unit nearer: the first passes,
+     * the second hits (or, for a cell, is collected). */
+    for (ok = 1, ok2 = 1, i = 0; i < 4 * 4; i++) {
+        static const int kinds[4] = { ROCK_SMALL, ROCK_MEDIUM, ROCK_LARGE, CELL };
+        int kind = kinds[i / 4], side = i % 4, near;
+        Fixed size = fix_from_int(kind == CELL ? CELL_W : kind == ROCK_LARGE ? LARGE_W
+                                  : kind == ROCK_MEDIUM ? MEDIUM_W : SMALL_W);
+        Fixed hit = kind == CELL ? size : size * 3 / 4;
+        Fixed across = (hit + fix_from_int(CRAFT_HIT_W)) / 2, up = (hit + fix_from_int(CRAFT_HIT_H)) / 2;
+        for (near = 0; near < 2; near++) {
+            Object *o;
+            empty();
+            put(kind, 0, START_Y, CRAFT_Z + 1);
+            o = &objects[0];
+            if (side < 2)
+                o->x += (side ? across : -across) + (side ? -near : near);
+            else
+                o->y += (side == 3 ? up : -up) + (side == 3 ? -near : near);
+            world_step(&in);
+            if (near)
+                ok2 = ok2 && (kind == CELL ? world_score() == 1 + CELL_SCORE : world_over());
+            else
+                ok = ok && !world_over() && world_score() == 1;
+        }
     }
-    CHECK("the top speed is 11 units a step", speed == fix_from_int(11));
-    CHECK("a rock starting at any of the 2816 depths within 11 units of the craft's is hit in one step",
-          ok && starts == 2816);
+    CHECK("every kind, on every side (left, right, below, above), just touching: nothing happens", ok);
+    CHECK("...and 1/256 of a unit nearer: a rock hits, a cell is collected", ok2);
+    CHECK("the hit boxes: the craft's 12 by 6 units (its picture 16 by 8), a rock's 3/4 of its picture",
+          CRAFT_HIT_W == 12 && CRAFT_HIT_H == 6);
+
+    printf("One step, in order\n");
+    empty();
+    put(ROCK_SMALL, 0, START_Y, CRAFT_Z + 3 * speed);
+    put(CELL, 0, START_Y, CRAFT_Z + 3 * speed);
+    hold(NONE, 4);
+    CHECK("a rock and a cell crossing in the same step: the hit, and no 50 for the cell",
+          world_over() && (world_events() & EVENT_HIT) && !(world_events() & EVENT_CELL)
+          && world_score() == 3);
+    /* The craft at full speed to the right: 2 units a step. A small rock
+     * touches it when their middles are under 9 units apart. One 10.5
+     * units to its right does not touch the craft where it was, but is
+     * 8.5 from where it moves to, so it hits only if the craft moves
+     * before the rocks are checked. */
+    empty();
+    vx = CRAFT_SPEED;
+    put(ROCK_SMALL, 0, START_Y, CRAFT_Z + 1);
+    objects[0].x = fix_from_int(10) + FIX_ONE / 2;
+    in = NONE;
+    in.right = 1;
+    world_step(&in);
+    CHECK("the craft moves first, then the rocks are checked: a rock that touches only its new place hits",
+          world_over() && craft.x == fix_from_int(2));
+    empty();
+    vx = CRAFT_SPEED;
+    put(ROCK_SMALL, 0, START_Y, CRAFT_Z + 1);
+    objects[0].x = -fix_from_int(8) - FIX_ONE / 2;     /* 8.5 from the old place, 10.5 from the new */
+    world_step(&in);
+    CHECK("...and one that touched only its old place does not", !world_over());
+    in = NONE;
+
+    printf("No tunnelling, at every level's speed\n");
+    /* Every depth a rock can start a step at and cross in it: from the
+     * craft's own (CRAFT_Z + 0) to 1/256 short of the speed beyond. */
+    for (ok = 1, starts = 0, lv = 0; lv < WORLD_LEVELS; lv++)
+        for (i = 0; i < levels[lv].speed; i++, starts++) {
+            empty();
+            set_level(lv);
+            put(ROCK_SMALL, 0, START_Y, CRAFT_Z + i);
+            world_step(&in);
+            ok = ok && world_over();
+        }
+    CHECK("the top speed is 11 units a step", levels[WORLD_LEVELS - 1].speed == fix_from_int(11));
+    CHECK("at each level's speed (4 to 11), a rock starting at any of the 15360 depths "
+          "within one step of the craft's is hit in that step", ok && starts == 15360);
     empty();
     set_level(WORLD_LEVELS - 1);
     put(ROCK_SMALL, 0, START_Y, CRAFT_Z + 1);   /* 1/256 of a unit beyond */

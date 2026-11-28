@@ -46,8 +46,8 @@ static int new_row(void)
  * This is a simpler craft than the real one: slower over any distance
  * of 2 units or more, but able to turn at once. So the search checks
  * the generator without trusting its corridor; the real craft's side
- * of the promise is the check that it moves CORRIDOR_DRIFT units and
- * stops within the 12 steps between rows. */
+ * of the promise is checked below with the real craft (and in
+ * t_fair.c, by a player that steers it). */
 #define CELLS (4 * LANE_X + 1)
 #define WORDS ((CELLS + 63) / 64)
 static uint64_t alive[WORDS];       /* bit i of the lot: position i */
@@ -75,7 +75,7 @@ static int search_step(void)
         const Object *o = &objects[j];
         if (o->kind == CELL || !crossed(o))
             continue;
-        reach = (o->size + fix_from_int(CRAFT_W)) / 2;   /* nearer than this: hit */
+        reach = (hit_size(o) + fix_from_int(CRAFT_HIT_W)) / 2;   /* nearer than this: hit */
         for (i = 0; i < CELLS; i++) {
             x = (i - 2 * LANE_X) * (FIX_ONE / 2);
             if (x - o->x < reach && o->x - x < reach)
@@ -90,7 +90,7 @@ static int search_step(void)
 int main(void)
 {
     long s, sc, rows, min_gap = FAR_Z, last_z = 0, bad_rock, bad_drift, dead, total;
-    int lv, i, ok, ok2, last_spawn, last_level, prev_cx, most;
+    int lv, i, ok, ok2, last_spawn, last_level, prev_cx, most, kind;
     Input in = NONE;
 
     printf("Levels and score (WORLD.C)\n");
@@ -129,6 +129,7 @@ int main(void)
 
     printf("Fairness, over %d seeds of %ld steps\n", FAIR_SEEDS, FAIR_STEPS);
     bad_rock = bad_drift = dead = total = 0;
+    most = 0;
     for (i = 1; i <= FAIR_SEEDS; i++) {
         world_start((unsigned)i);
         search_start();
@@ -154,6 +155,8 @@ int main(void)
                 prev_cx = corridor;
                 last_z = FAR_Z;
             }
+            if (world_count() > most)
+                most = world_count();
             if (search_step() == 0) {
                 dead++;
                 break;
@@ -164,19 +167,62 @@ int main(void)
     CHECK("no rock covers any part of the corridor (CRAFT_W + 2 * GAP_MARGIN wide, top to bottom)",
           bad_rock == 0 && total > 1000000);
     CHECK("the corridor moves at most CORRIDOR_DRIFT (8) units from one row to the next", bad_drift == 0);
+    CHECK("the search, which never looks at the corridor, finds a way through every run", dead == 0);
+    printf("        (at most %d objects at once)\n", most);
+    CHECK("in real play no more than 32 objects are ever in flight (8 rows of 4 at the top level)",
+          most <= 32 && most >= 28);
+
+    printf("The fairness argument, with the real craft (WORLD.C, row_new)\n");
+    /* The corridor at 0. A rock is put as near as row_new may put it,
+     * half + w / 2 from the corridor's middle; the craft's middle is
+     * moved out from 0 until it is hit. It must be safe up to
+     * CORRIDOR_SAFE (7) units for the small rock, and more for the
+     * larger ones: their hit boxes are further inside their pictures. */
+    for (ok = 1, kind = ROCK_SMALL; kind <= ROCK_LARGE; kind++) {
+        Fixed edge = fix_from_int(CRAFT_W / 2 + GAP_MARGIN + widths[kind] / 2), x, safe = -1;
+        for (x = 0; x <= fix_from_int(20) && safe < 0; x++) {
+            empty();
+            put(kind, 0, START_Y, CRAFT_Z + 1);
+            objects[0].x = edge;
+            craft.x = x;
+            world_step(&in);
+            if (world_over())
+                safe = x - 1;
+        }
+        ok = ok && safe == fix_from_int(CORRIDOR_SAFE + (kind - ROCK_SMALL));
+    }
+    CHECK("the craft is safe in a row with its middle up to CORRIDOR_SAFE (7) units from the "
+          "corridor's (8 for a medium rock, 9 for a large), and hit 1/256 further", ok);
+    /* The worst start: at the window's left edge, at full speed to the
+     * left, and the next corridor 8 units to the right. Held right, the
+     * speeds are -1.5 -1 -0.5 0 0.5 1 1.5 2 2 2 2 (2): 8 units in 11
+     * steps, so the 12th step is one to spare. */
+    for (ok = 1, i = 0; i < 2; i++) {
+        int sign = i ? -1 : 1, k;
+        empty();
+        craft.x = -sign * fix_from_int(CORRIDOR_SAFE);
+        vx = -sign * CRAFT_SPEED;
+        in = NONE;
+        in.right = i == 0;
+        in.left = i == 1;
+        for (k = 1; k <= 12; k++) {
+            Fixed off;
+            world_step(&in);
+            off = craft.x - sign * fix_from_int(CORRIDOR_DRIFT);
+            if (off < 0) off = -off;
+            ok = ok && (k == 10 ? off > fix_from_int(CORRIDOR_SAFE) : k < 11 || off <= fix_from_int(CORRIDOR_SAFE));
+        }
+    }
+    in = NONE;
+    CHECK("from the worst start the real craft reaches the next window in 11 steps, not 10, "
+          "and is still in it at the 12th (both ways)", ok);
     CHECK("rows are at least 132 units apart: at the top speed, 12 steps or more between them",
           min_gap >= fix_from_int(132));
-    empty();
-    in.right = 1;
-    hold(in, 4);
-    in.right = 0;
-    hold(in, 4);
-    CHECK("...and in 8 of those steps the craft moves CORRIDOR_DRIFT units and stops",
-          craft.x == fix_from_int(CORRIDOR_DRIFT) && vx == 0);
-    CHECK("the search, which never looks at the corridor, finds a way through every run", dead == 0);
 
     printf("The array of objects\n");
-    /* The worst case, which no level has: the slowest speed (4 units a
+    /* A bound for a configuration no level has, to show how much room
+     * a level table could need (an exercise in TOUR.md changes it): the
+     * worst case, the slowest speed (4 units a
      * step) with the most rows (one every 12 steps) of the most objects
      * (4). An object lives from z = 1024 until it is nearer than 16:
      * 1008 / 4 = 252 steps after it appears, it is at 16, still there.
@@ -198,9 +244,18 @@ int main(void)
             ok = ok && world_object(i)->z >= world_object(i + 1)->z;
     }
     printf("        (at most %d objects)\n", most);
-    CHECK("slowest speed, fastest rows: never more than 88 objects at once, and 88 < MAX_OBJECTS",
+    CHECK("(no level has it) slowest speed, fastest rows: never more than 88 objects at once, and 88 < MAX_OBJECTS",
           most <= 88 && most >= 80 && 88 < MAX_OBJECTS);
     CHECK("...and world_object(0) to the last always go from far to near", ok);
+    /* The guard in row_new: with one place left, a row of 4 takes it and
+     * stops. Past the end the sanitizer would stop the test. */
+    world_start(3);
+    for (i = 0; i < MAX_OBJECTS - 1; i++)
+        objects[i].z = FAR_Z;
+    count = MAX_OBJECTS - 1;
+    per_row = 4;
+    row_new();
+    CHECK("an array with one place left: a new row fills it, and writes no further", count == MAX_OBJECTS);
 
     return check_done();
 }

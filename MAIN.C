@@ -17,8 +17,12 @@
  *
  * Why 14 ms? The VGA shows 70 pictures a second, and the plan was a step
  * of 1/70 s: 14.29 ms. The layer's clock (gfx_ms) counts whole
- * milliseconds, so the step is rounded to 14: 71.4 steps a second, 2%
- * more. Nobody can see the difference; what matters is that it is fixed.
+ * milliseconds. An exact 1/70 s step could still be had (bank the
+ * milliseconds times 70 and pay 1000 for a step), but a step of a whole
+ * number of milliseconds keeps the bank to one subtraction a step, with
+ * nothing to explain. That is a choice, and it costs little: 14 ms is
+ * 71.4 steps a second, 2% more than 70. Nobody can see the difference;
+ * what matters is that it is fixed.
  *
  * At most 5 steps a frame: if the PC stalls (a disk spins up, a window
  * is dragged), the bank fills, and paying it all back at once would run
@@ -42,7 +46,9 @@
  * happened in each step (world_events: a cell, a faster lane, a hit),
  * and the loop answers with a tune (SOUND.C). When a run ends its score
  * is compared with the best, and a new best is kept in a file (SAVE.C),
- * so it is there the next time the game starts.
+ * so it is there the next time the game starts. The file is written
+ * once, after the frame's steps, never in the middle of them: a slow
+ * disk then delays one frame, not the world.
  */
 #include <stdio.h>
 #include "GFX.H"
@@ -61,7 +67,7 @@ enum { TITLE, PLAYING, OVER, LEAVE };
 
 /* The best score, where it is kept, and whether the last run beat it. */
 static long best;
-static int new_best;
+static int new_best, store_due;          /* store_due: best not yet written */
 static char save_file[260];
 
 /* The step bank. ms is the time since the last frame. It goes into the
@@ -84,16 +90,25 @@ static int steps_due(unsigned long *bank, unsigned long ms)
 
 /* A run has ended, by a rock or by Esc: the falling tone, in place of
  * any tune playing, and the score against the best. A new best is
- * stored at once; if it can't be (a full disk, a read-only folder), the
- * game goes on with it in memory: that is not the player's problem. */
+ * marked to be stored, by keep_best, once the frame's steps are done. */
 static void run_over(void)
 {
     sound_play(tunes[TUNE_HIT]);
     new_best = world_score() > best;
     if (new_best) {
         best = world_score();
-        save_store(save_file, best);
+        store_due = 1;
     }
+}
+
+/* Write the best, if a run has just set one. If it can't be written (a
+ * full disk, a read-only folder), the game goes on with it in memory:
+ * that is not the player's problem. */
+static void keep_best(void)
+{
+    if (store_due)
+        save_store(save_file, best);
+    store_due = 0;
 }
 
 /* What a key pressed does, which depends on the state we are in.
@@ -137,9 +152,9 @@ static int on_key(int state, int key, int *paused)
  *
  * world_events() tells what happened in the last step only, so it is
  * read after each step, not once for the frame: with 3 steps in a
- * frame, a cell collected in the first would be missed. sound_step
- * comes first, for the step that has just passed, so a tune started by
- * this step's event plays its first note for all of its steps. */
+ * frame, a cell collected in the first would be missed. Then the tune
+ * moves on by the step (sound_step); one this step started does not
+ * count it (SOUND.C, lesson 3). */
 static int run_steps(int state, int steps, const Input *in)
 {
     int e;
@@ -149,7 +164,6 @@ static int run_steps(int state, int steps, const Input *in)
             world_step(in);
             e = world_events();
         }
-        sound_step();
         if (e & EVENT_HIT) {
             run_over();
             state = OVER;
@@ -158,6 +172,7 @@ static int run_steps(int state, int steps, const Input *in)
         } else if (e & EVENT_CELL) {
             sound_play(tunes[TUNE_CELL]);
         }
+        sound_step();
         draw_step(state == PLAYING ? world_speed() : SKY_SPEED);
     }
     return state;
@@ -172,7 +187,7 @@ int main(int argc, char *argv[])   /* in this form: SDL3 needs it */
     /* The best score, from STARLANE.SAV beside the program. */
     save_path(save_file, sizeof save_file, argc > 0 && argv ? argv[0] : 0);
     best = save_load(save_file);
-    new_best = 0;
+    new_best = store_due = 0;
 
     /* Set up: 320x200 in 256 colours (depth 8), the palette and the
      * stars; then the speaker, after the screen (SOUND.C says why). */
@@ -210,8 +225,10 @@ int main(int argc, char *argv[])   /* in this form: SDL3 needs it */
         steps = steps_due(&bank, paused ? 0 : now - last);
         last = now;
 
-        /* 3. Move the world on, one fixed step at a time. */
+        /* 3. Move the world on, one fixed step at a time; then, if a run
+         * ended with a new best, write it, outside the steps. */
         state = run_steps(state, steps, &in);
+        keep_best();
 
         /* 4. Draw the frame for the state we are in, once, however
          * many steps ran; then show it. */

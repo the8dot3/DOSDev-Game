@@ -161,7 +161,7 @@ static void level_bar(const Canvas *c, int level)
     int i, y, x0 = (c->width - (WORLD_LEVELS * 14 - 2)) / 2;
     for (i = 0; i < WORLD_LEVELS; i++) {
         int ink = i < level ? C_GOLD2 : i == level ? C_GOLD3 : C_ROCK2;
-        for (y = 193; y < 196; y++)
+        for (y = BAR_Y; y < BAR_Y + 3; y++)
             memset(c->pixels + y * c->pitch + x0 + i * 14, ink, 12);
     }
 }
@@ -195,9 +195,13 @@ void draw_over(long score, long best, int new_best)
     words(156, "Enter or Esc: the title", C_TEXT2);
 }
 
-/* A short note over any screen, such as "Sound off", at row 176: under
- * the screens' words and above the speed bar. */
+/* A short note over any screen, such as "Sound off", at row NOTE_Y
+ * (188). It must hide nothing that matters. The craft's lowest place is
+ * 40 units below the middle, drawn at rows 172 to 187, so the note's 8
+ * rows and their shadow (188 to 196) are below it, and the speed bar is
+ * below them, at rows 197 to 199. Only the bottom of a rock passing low
+ * can be under it, for that second. */
 void draw_note(const char *text)
 {
-    words(176, text, C_TEXT2);
+    words(NOTE_Y, text, C_TEXT2);
 }

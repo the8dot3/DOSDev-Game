@@ -37,7 +37,11 @@ static uint32_t sky = 2024;
  * leaving a pixel's room on the right and below for a 2 by 2 star.
  *
  * x and z are both Fixed, so x / z has no 256 left in it: it is a plain
- * number, and the plain "/" of C is right. The range: |x| is at most 1280
+ * number, and the plain "/" of C is right. It cuts towards zero, which
+ * FIXED.H warns gives the column and row through the middle twice the
+ * share of positions. For stars that is harmless: they are single dots
+ * in random places, each there for a step or two, and nothing has to
+ * line up with them. The range: |x| is at most 1280
  * units, 1280 * 256 * FOCAL is 41943040, well inside 32 bits, so this
  * needs no 64-bit sums (fix_div would do them, slower on a 386). */
 static int star_place(const Star *s, int *sx, int *sy)

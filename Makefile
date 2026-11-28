@@ -55,7 +55,9 @@ clean:
 # ---- The package -----------------------------------------------------------
 # The version is the first entry of CHANGES.md ("## 0.1"), and every file
 # in the package carries the first date written there.
-VERSION := $(shell sed -n 's/^## \([0-9.]*\)$$/\1/p' CHANGES.md | head -n 1)
+# (No '#' is written inside $(shell ...): GNU Make before 4.3, which is what
+# DOSDev's Terminal has, takes it as the start of a comment there.)
+VERSION := $(shell awk '/^.. [0-9]/ { print $$2; exit }' CHANGES.md)
 DATE    := $(shell grep -o -m 1 '[0-9]\{4\}-[0-9][0-9]-[0-9][0-9]' CHANGES.md | head -n 1)
 DDEV    = starlane-$(VERSION).ddev
 STRIP   = i586-pc-msdosdjgpp-strip

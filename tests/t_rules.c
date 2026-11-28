@@ -256,12 +256,12 @@ int main(void)
         if (world_count() > most)
             most = world_count();
         for (i = 0; i + 1 < world_count(); i++)
-            ok = ok && world_object(i)->z >= world_object(i + 1)->z;
+            ok = ok && world_farthest(i)->z >= world_farthest(i + 1)->z;
     }
     printf("        (at most %d objects)\n", most);
     CHECK("(no level has it) slowest speed, fastest rows: never more than 88 objects at once, and 88 < MAX_OBJECTS",
           most <= 88 && most >= 80 && 88 < MAX_OBJECTS);
-    CHECK("...and world_object(0) to the last always go from far to near", ok);
+    CHECK("...and world_farthest(0) to the last always go from far to near", ok);
     /* The guard in row_new: with one place left, a row of 4 takes it and
      * stops. Past the end the sanitizer would stop the test. */
     world_start(3);

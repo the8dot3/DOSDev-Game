@@ -42,7 +42,7 @@ static void replay(unsigned seed, long n, Snapshot *snap)
     snap->count = world_count();
     snap->craft = *world_craft();
     for (s = 0; s < snap->count; s++)
-        snap->objects[s] = *world_object((int)s);
+        snap->objects[s] = *world_farthest((int)s);
 }
 
 /* The step at which a craft is hit, from seed, with keys from keys (or

@@ -14,7 +14,7 @@
  * speed and starts at the same depth, an object that came later is
  * always farther away: the array stays in order, nearest first, with
  * no sorting. That matters for drawing, which paints far things first
- * so that near things cover them: world_object(0) is the farthest, and
+ * so that near things cover them: world_farthest(0) is the farthest, and
  * counting up from it is the order to paint in. And no malloc: the
  * array is all there is, and tests/t_rules.c shows it never fills.
  */
@@ -56,7 +56,7 @@ static const int widths[4] = { SMALL_W, MEDIUM_W, LARGE_W, CELL_W };   /* by kin
 /* The world. static: only this file can change it. */
 static Craft craft;
 static Fixed vx, vy;                     /* the craft's speed, in units a step */
-static Object objects[MAX_OBJECTS];      /* objects[0] is the nearest */
+static Object objects[MAX_OBJECTS];      /* nearest first: see the top */
 static int count;                        /* how many of them are in use */
 static long steps, score;                /* steps survived, and the score */
 static int level, over, events;
@@ -315,7 +315,7 @@ int world_count(void)           { return count; }
 
 /* The array keeps the nearest first; drawing wants the farthest first,
  * so i counts from the back. */
-const Object *world_object(int i)
+const Object *world_farthest(int i)
 {
     if (i < 0 || i >= count)
         return 0;

@@ -130,7 +130,10 @@ int  world_events(void);              /* the EVENT_ bits of the last step */
 
 const Craft *world_craft(void);       /* the craft, to read */
 int  world_count(void);               /* how many objects there are */
-const Object *world_object(int i);    /* object i: 0 is the farthest */
+/* The objects in the order to paint them: world_farthest(0) is the
+ * farthest, world_farthest(world_count() - 1) the nearest. (WORLD.C
+ * keeps its array the other way round, nearest first.) */
+const Object *world_farthest(int i);
 Fixed hit_size(const Object *o);      /* the width of o's hit box */
 
 /* A long is 32 bits in DJGPP: up to 2147483647. A run scores at most

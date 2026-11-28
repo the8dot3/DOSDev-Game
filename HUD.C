@@ -4,7 +4,7 @@
  * far hills, then the near trees, each over what is behind it. Drawing
  * far things first and near things last does the same: whatever is
  * nearer is drawn later, so it covers what is behind it, and nothing
- * has to work out what is hidden. world_object(0) is the farthest
+ * has to work out what is hidden. world_farthest(0) is the farthest
  * object and the rest come nearer in turn (WORLD.C keeps them in that
  * order as they are made, because all move at the same speed), so one
  * pass from 0 up is the painter's order, with no sorting.
@@ -68,7 +68,7 @@ void scene_draw(const Canvas *c, long beat)
     int i, n = world_count(), craft_done = 0;
     Box b;
     for (i = 0; i < n; i++) {
-        const Object *o = world_object(i);
+        const Object *o = world_farthest(i);
         if (!craft_done && o->z < CRAFT_Z) {
             craft_draw(c, beat);
             craft_done = 1;

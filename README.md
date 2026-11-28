@@ -7,7 +7,7 @@ C99 for DJGPP, on DOSDev's graphics layer, and every file is written to
 be read as a lesson: `TOUR.md` is the course.
 
 This is version 0.1. `STARLANE.TXT` is the manual (keys, scoring,
-levels, sound, the best score), `CHANGELOG.md` says what is in it, and
+levels, sound, the best score), `CHANGES.md` says what is in it, and
 `docs/DESIGN.md` has the design and the plan it was built to.
 
 ## What it looks like
@@ -15,7 +15,7 @@ levels, sound, the best score), `CHANGELOG.md` says what is in it, and
 There is no screenshot yet. On a dark blue sky, white and pale blue
 stars stream outwards from the middle; a grey-blue craft with red stripes
 and a flickering engine flame sits low in the middle, while grey, lumpy
-rocks and glowing green gems grow out of the distance towards it, with
+rocks and green energy cells grow out of the distance towards it, with
 the score in white at the top left and the best in gold at the top right.
 
 ## Building

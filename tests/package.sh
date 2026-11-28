@@ -1,13 +1,12 @@
 #!/bin/sh
 # Checks the package "make package" made: starlane-VERSION.ddev, for
-# DOSDev (Modules > Add a package). make package runs it, and make test
-# does too when the package is there.
+# DOSDev (Modules > Add a package). make package runs it.
 #   sh tests/package.sh [FILE.ddev]
 # It needs tar, gzip and sha256sum. Each check prints "ok" or "FAIL", as
 # the other tests do.
 set -u
 P="$(cd "$(dirname "$0")/.." && pwd)"
-VERSION="$(sed -n 's/^## \([0-9.]*\)$/\1/p' "$P/CHANGELOG.md" | head -n 1)"
+VERSION="$(sed -n 's/^## \([0-9.]*\)$/\1/p' "$P/CHANGES.md" | head -n 1)"
 PKG="${1:-$P/starlane-$VERSION.ddev}"
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
 pass=0; failed=0
@@ -102,13 +101,12 @@ check "the manual and the licence are in Docs (docs/STARLANE)" \
 S="$M/docs/sources/STARLANE"
 bad=""
 for f in $(cd "$P" && ls *.C *.H) Makefile BUILD.BAT project.ini README.md SHARED.md LICENSE STARLANE.TXT \
-         TESTING.md docs/DESIGN.md $(cd "$P" && ls tests/*) $(cd "$P" && ls TOUR.md 2>/dev/null); do
+         CHANGES.md TESTING.md docs/DESIGN.md TOUR.md $(cd "$P" && ls tests/*); do
   cmp -s "$S/$f" "$P/$f" || bad="$bad $f"
 done
 check "the source in Docs > sources is the repository's, file for file (not:$bad)" [ -z "$bad" ]
-check "...with CHANGELOG.md as CHANGES.md" cmp -s "$S/CHANGES.md" "$P/CHANGELOG.md"
 n="$(find "$S" -type f | wc -l)"; want="$(cd "$P" && ls *.C *.H tests/* | wc -l)"
-want=$((want + 10 + $( [ -f "$P/TOUR.md" ] && echo 1 || echo 0 )))
+want=$((want + 11))
 check "...and nothing else ($n files)" [ "$n" -eq "$want" ]
 check "BUILD.BAT and STARLANE.TXT keep their CR LF line ends" \
   sh -c "grep -q \"\$(printf '\r')\$\" '$S/BUILD.BAT' && grep -q \"\$(printf '\r')\$\" '$S/STARLANE.TXT'"
@@ -116,6 +114,22 @@ check "BUILD.BAT and STARLANE.TXT keep their CR LF line ends" \
 # The manual: plain ASCII, 78 columns at most, CR LF.
 check "STARLANE.TXT is plain ASCII, CR LF, at most 78 columns" \
   awk 'BEGIN { ok = 1 } !/\r$/ || length($0) - 1 > 78 || /[^\t\r -~]/ { ok = 0 } END { exit !ok }' "$P/STARLANE.TXT"
+
+# The source in the package must be a project that works on its own: a
+# copy of it passes its tests, and, with the cross compiler, builds the
+# same package again, byte for byte. (Inside that copy, package.sh is
+# told not to do this a second time.)
+if [ -z "${STARLANE_INNER:-}" ]; then
+  cp -r "$S" "$W/copy"
+  check "a copy of the packaged source passes its own tests (make test there)" \
+    sh -c "make -s -C '$W/copy' test > '$W/copy.log' 2>&1"
+  if command -v i586-pc-msdosdjgpp-gcc > /dev/null 2>&1; then
+    check "...and builds the same package again, byte for byte (make package there)" \
+      sh -c "STARLANE_INNER=1 make -s -C '$W/copy' package > '$W/copy2.log' 2>&1 && cmp -s '$W/copy/starlane-$VERSION.ddev' '$PKG'"
+  else
+    echo "  (the cross compiler is not on the PATH: the copy's own package was not built)"
+  fi
+fi
 
 echo
 echo "package.sh: $pass passed, $failed failed"

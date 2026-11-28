@@ -36,6 +36,7 @@
 /* The pictures' clock: world steps drawn so far. It only moves when the
  * world does (draw_step), so a paused game is a still picture. */
 static long beats;
+static int flash;              /* 1 during the crash: the craft flashes */
 
 void draw_start(void)
 {
@@ -56,6 +57,8 @@ static void craft_draw(const Canvas *c, long beat)
 {
     const Craft *cr = world_craft();
     Box b;
+    if (flash && beat / 4 % 2)
+        return;                /* hidden, half of the time */
     if (project(cr->x, cr->y, CRAFT_Z, fix_from_int(CRAFT_W), fix_from_int(CRAFT_H), &b))
         sprite_draw(c, &craft_sprite[beat / FLICKER % 2], b, depth_dim(CRAFT_Z));
 }
@@ -180,6 +183,16 @@ void draw_playing(long score, long best, int paused)
         words(88, "PAUSED", C_GOLD3);
         words(104, "P to go on", C_TEXT2);
     }
+}
+
+/* The moment after a hit: the scene as it was, still (the world does
+ * not move after a hit, and MAIN.C stops the stars), with the craft
+ * shown and hidden in turn, 4 beats each: a flash. */
+void draw_crash(long score, long best)
+{
+    flash = 1;
+    draw_playing(score, best, 0);
+    flash = 0;
 }
 
 /* new_best: 1 when the run beat the best (MAIN.C keeps the best). */

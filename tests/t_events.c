@@ -106,7 +106,7 @@ int main(void)
         snprintf(msg, sizeof msg, "%d steps a frame: every tune starts on its event's step, "
                  "and no other", group);
         CHECK(msg, same && spk_count < SPK_KEPT);
-        CHECK("...and the run ended where it did, a step at a time", state == OVER && world_over());
+        CHECK("...and the run ended where it did, a step at a time", state == CRASH && world_over());
         sound_done();
     }
 
@@ -122,10 +122,34 @@ int main(void)
         for (k = 0; state == PLAYING && k < MOST; k += 5)
             state = run_steps(state, 5, &in);
         CHECK("a run that ends with a new best: run_steps writes no file, it only marks the best as due",
-              state == OVER && new_best && store_due && !fopen("STARLANE.SAV", "rb"));
+              state == CRASH && new_best && store_due && !fopen("STARLANE.SAV", "rb"));
         keep_best();
         CHECK("...and keep_best, after the steps, writes it once",
               save_load("STARLANE.SAV") == world_score() && !store_due);
+    }
+
+    /* 4. After a hit: the scene stays, the craft flashing, for as long
+     * as the hit tune lasts; then game over. Enter does nothing then;
+     * Esc goes straight to game over. */
+    {
+        int state = PLAYING, len = 0, ok = 1;
+        Input in = { 0, 0, 0, 0 };
+        for (i = 0; tunes[TUNE_HIT][i].steps; i++)
+            len += tunes[TUNE_HIT][i].steps;
+        world_start(SEED);
+        best = 1L << 30;
+        while (state == PLAYING)
+            state = run_steps(state, 1, &in);
+        for (i = 1; i < len; i++) {
+            state = run_steps(state, 1, &in);
+            ok = ok && state == CRASH;
+        }
+        CHECK("after a hit, the crash lasts as long as the hit tune (52 steps): still the scene 51 steps on",
+              len == 52 && CRASH_STEPS == len && ok);
+        state = run_steps(state, 1, &in);
+        CHECK("...and game over comes on the 52nd step", state == OVER);
+        CHECK("during the crash Enter does nothing, and Esc goes straight to game over",
+              on_key(CRASH, GFX_ENTER, &ok) == CRASH && on_key(CRASH, GFX_ESC, &ok) == OVER);
     }
     sound_done();
     return check_done();

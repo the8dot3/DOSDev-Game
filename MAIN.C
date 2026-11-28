@@ -1,4 +1,4 @@
-/* MAIN.C - Starlane's game loop, its clock, and the game as three states.
+/* MAIN.C - Starlane's game loop, its clock, and the game as states.
  *
  * Lesson 1: the game loop. Every game is one loop that goes round once a
  * frame: read the keys, move the world on, draw it, show it. Read this
@@ -31,12 +31,14 @@
  * rest go: after a stall the game is a little behind the clock, not stuck.
  *
  * Lesson 3: states. The game is on one of three screens: the title, a
- * run being played, or game over. Each reads the keys in its own way and
- * draws its own picture. A variable says which one we are in, and a
+ * run being played, or game over, with a short crash between a hit and
+ * game over. Each reads the keys in its own way and draws its own
+ * picture. A variable says which one we are in, and a
  * key or an event moves it to another: that is a state machine.
  *
- *   TITLE   --Enter-->  PLAYING  --Esc, or the run ends-->  OVER
- *   TITLE   --Esc-->    leave    OVER  --Enter or Esc-->    TITLE
+ *   TITLE   --Enter-->  PLAYING  --a rock-->  CRASH  --52 steps, or Esc-->  OVER
+ *   TITLE   --Esc-->    leave    PLAYING  --Esc-->  OVER
+ *   OVER    --Enter or Esc-->    TITLE
  *
  * Keys on every screen: F shows the frame time, M turns the sound off
  * and on. While playing: P pauses, and the arrows held are handed to the
@@ -59,11 +61,15 @@
 #include "SAVE.H"
 
 #define MAX_STEPS   5                    /* world steps a frame, at most */
-#define SKY_SPEED   (FIX_ONE * 3)        /* how fast the stars come, but in a run */
+#define SKY_SPEED   (FIX_ONE * 3)        /* how fast the stars come, except in a run */
+#define CRASH_STEPS 52                   /* the crash lasts as long as the hit tune */
 #define NOTE_MS     1000                 /* how long "Sound on" or "off" shows */
 
-/* The states, as names for 0, 1, 2 and 3. LEAVE ends the loop. */
-enum { TITLE, PLAYING, OVER, LEAVE };
+/* The states, as names for 0 to 4. LEAVE ends the loop. CRASH is the
+ * moment after a hit: the scene stays, still, with the craft flashing,
+ * for as long as the hit tune lasts, so the player sees what hit them. */
+enum { TITLE, PLAYING, CRASH, OVER, LEAVE };
+static int crash_left;                   /* steps of the crash still to come */
 
 /* The best score, where it is kept, and whether the last run beat it. */
 static long best;
@@ -137,6 +143,10 @@ static int on_key(int state, int key, int *paused)
             return OVER;
         }
         break;
+    case CRASH:                          /* Enter waits; Esc need not */
+        if (key == GFX_ESC)
+            return OVER;
+        break;
     case OVER:
         if (key == GFX_ENTER || key == GFX_ESC)
             return TITLE;
@@ -148,7 +158,8 @@ static int on_key(int state, int key, int *paused)
 /* Move everything on by steps world steps, in the state given; returns
  * the state after them. The world only moves during a run; the stars and
  * the tune on every screen. In a run the stars come at the lane's speed,
- * as the rocks do, so they speed up with it.
+ * as the rocks do, so they speed up with it; in the crash they stop, and
+ * the steps count it down.
  *
  * world_events() tells what happened in the last step only, so it is
  * read after each step, not once for the frame: with 3 steps in a
@@ -160,20 +171,23 @@ static int run_steps(int state, int steps, const Input *in)
     int e;
     while (steps-- > 0) {
         e = 0;
+        if (state == CRASH && --crash_left <= 0)
+            state = OVER;                /* the hit tune has ended */
         if (state == PLAYING) {
             world_step(in);
             e = world_events();
         }
         if (e & EVENT_HIT) {
             run_over();
-            state = OVER;
+            state = CRASH;
+            crash_left = CRASH_STEPS;
         } else if (e & EVENT_LEVEL) {
             sound_play(tunes[TUNE_LEVEL]);
         } else if (e & EVENT_CELL) {
             sound_play(tunes[TUNE_CELL]);
         }
         sound_step();
-        draw_step(state == PLAYING ? world_speed() : SKY_SPEED);
+        draw_step(state == PLAYING ? world_speed() : state == CRASH ? 0 : SKY_SPEED);
     }
     return state;
 }
@@ -236,6 +250,8 @@ int main(int argc, char *argv[])   /* in this form: SDL3 needs it */
             draw_title(best);
         else if (state == PLAYING)
             draw_playing(world_score(), best, paused);
+        else if (state == CRASH)
+            draw_crash(world_score(), best);
         else
             draw_over(world_score(), best, new_best);
         if (now < note_until)

@@ -59,6 +59,16 @@ static int gold(int i)
     return n;
 }
 
+/* How many pixels of the speed bar (rows BAR_Y to BAR_Y + 2) frame i has. */
+static int bar_lit(int i)
+{
+    const unsigned char *f = gfxhost_frame(i);
+    int p, n = 0;
+    for (p = BAR_Y * 320; f && p < (BAR_Y + 3) * 320; p++)
+        n += f[p] == C_GOLD2 || f[p] == C_GOLD3 || f[p] == C_ROCK2;
+    return n;
+}
+
 /* The bytes of a file, into buf (size bytes at most, 0 at the end). */
 static long file_bytes(const char *path, char *buf, size_t size)
 {
@@ -189,6 +199,24 @@ int main(void)
           world_over() && world_score() == 1666 && frames_shown() == base + 1102);
     CHECK("1666 beats 114: it is stored, and game over says NEW BEST",
           save_load("STARLANE.SAV") == 1666 && words_lit(base + 1050, 100, C_CELL3) > 20);
+    /* The hit: the scene stays (the speed bar is lit, GAME OVER is not
+     * there) for the crash, about 46 frames, then game over. */
+    for (i = base + 900; i < base + 1100 && words_lit(i, 52, C_GOLD3) < 20; i++)
+        ;
+    CHECK("after the hit the scene stays: 30 frames before GAME OVER, the speed bar, and no GAME OVER",
+          i < base + 1100 && words_lit(i - 30, 52, C_GOLD3) == 0 && bar_lit(i - 30) > 30 && bar_lit(i) == 0);
+    {
+        int shown = 0, hidden = 0, k, p, n;
+        for (k = i - 40; k < i; k++) {
+            const unsigned char *f = gfxhost_frame(k);
+            for (n = 0, p = 0; p < 64000; p++)
+                n += f[p] == C_HULLW;        /* the craft's edges: nothing else has it */
+            shown += n > 5;
+            hidden += n == 0;
+        }
+        CHECK("...with the craft flashing: shown in some frames of the crash, hidden in others",
+              shown > 5 && hidden > 5);
+    }
     snprintf(script, sizeof script, "%d:esc", frames_shown() + 1);
     gfxhost_keys(script);
     starlane_main(0, 0);

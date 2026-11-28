@@ -86,8 +86,8 @@ the hardware back end.
   scales it by nearest pixel to the size its depth gives.
 - Draw order: far things first (the objects are kept sorted by depth as
   they are made, since they all move at the same speed).
-- Collision: when an object's depth crosses the craft's, compare the two hit boxes (smaller than the pictures)
-  rectangles on the screen plane.
+- Collision: when an object's depth crosses the craft's, compare their
+  two hit boxes, rectangles a little smaller than the pictures.
 - Sound: the PC speaker through the timer's channel 2 (ports 42h, 43h and
   61h), driven from the game loop with a tiny list of (frequency, steps)
   notes. On the SDL3 back end the sound functions do nothing.
@@ -148,7 +148,7 @@ Five tasks, each built test-first by one agent and reviewed by another.
    file, unwritable folder). Wire the tones and the best score into the
    states. M toggles sound.
 5. **Package, manual and tour.** `STARLANE.TXT`, `README.md`,
-   `CHANGELOG.md`, `SHARED.md`, `LICENSE` (GPL 2 or later), `make
+   `CHANGES.md`, `SHARED.md`, `LICENSE` (GPL 2 or later), `make
    package`, `TESTING.md` for Ardenne, and `TOUR.md`.
 
 Then: a whole-project review, one fix wave, a run in real DOS on both back

@@ -40,14 +40,52 @@ static int exact(const Sprite *s, int x, int y, int bw, int bh)
     memset(pixels, 0, sizeof pixels);
     b.x = x; b.y = y; b.w = bw; b.h = bh;
     sprite_draw(&screen_, s, b, 0);
-    for (j = 0; j < bh; j++)
-        for (i = 0; i < bw; i++) {
+    for (j = y < 0 ? -y : 0; j < bh && y + j < H; j++)          /* the rows on the screen */
+        for (i = x < 0 ? -x : 0; i < bw && x + i < W; i++) {    /* ...and the columns */
             int c = (unsigned char)s->rows[(2 * j + 1) * s->h / (2 * bh)][(2 * i + 1) * s->w / (2 * bw)];
-            if (x + i < 0 || x + i >= W || y + j < 0 || y + j >= H)
-                continue;
             if (pixels[(y + j) * W + x + i] != s->ink[c])
                 return 0;
         }
+    return 1;
+}
+
+/* A picture one row high (or one column wide) whose n pixels are all
+ * different, to check every place along a row (or down a column). */
+#define LONGEST 4324
+static unsigned char line[LONGEST];
+static char strip_row[49];
+static const char *strip_rows[48];
+static unsigned char strip_ink[128];
+
+/* Every box from 1 to LONGEST pixels long, for a strip n pixels long,
+ * across (down = 0) or down (down = 1): 1 if every pixel is exact. */
+static int strip_exact(int n, int down)
+{
+    Sprite s;
+    Canvas c;
+    Box b = { 0, 0, 1, 1 };
+    int i, len;
+    for (i = 0; i < n; i++) {
+        strip_row[i] = (char)('0' + i);           /* '0' to '_': 48 characters */
+        strip_ink[(unsigned char)('0' + i)] = (unsigned char)(i + 1);
+        strip_rows[i] = strip_row + i;            /* down: row i is character i */
+    }
+    strip_row[n] = 0;
+    s.w = down ? 1 : n;
+    s.h = down ? n : 1;
+    s.rows = down ? strip_rows : (const char *const *)&strip_rows[0];
+    s.ink = strip_ink;
+    c.pixels = line;
+    c.width = down ? 1 : LONGEST;
+    c.height = down ? LONGEST : 1;
+    c.pitch = down ? 1 : LONGEST;
+    for (len = 1; len <= LONGEST; len++) {
+        if (down) b.h = len; else b.w = len;
+        sprite_draw(&c, &s, b, 0);
+        for (i = 0; i < len; i++)
+            if (line[i] != (2 * i + 1) * n / (2 * len) + 1)
+                return 0;
+    }
     return 1;
 }
 
@@ -70,5 +108,12 @@ int main(void)
     for (ok = 1, i = 193; i <= 3072; i += 7)
         ok = ok && exact(&odd, -i / 3, -i / 4, i, i);
     CHECK("...and boxes up to 3072 pixels (a rock 1 unit away), cut by the screen's edges", ok);
+    /* DRAW.C's bound covers boxes up to 2896 pixels; project() can give
+     * up to 3072. Every length up to 4324, across and down, for every
+     * size Starlane's pictures have (the glyphs are 8 by 10): */
+    ok = strip_exact(8, 0) && strip_exact(10, 1) && strip_exact(16, 0) && strip_exact(16, 1)
+         && strip_exact(32, 0) && strip_exact(32, 1) && strip_exact(48, 0) && strip_exact(48, 1);
+    CHECK("pictures 8, 10, 16, 32 and 48 pixels long, at every length from 1 to 4324, "
+          "across and down: every pixel exact", ok);
     return check_done();
 }

@@ -59,10 +59,17 @@
  * from the next one, and the last is w / (2 * b.w) from the picture's
  * end. For any box up to 2896 pixels wide the hair is the smaller, so
  * every pixel is the exact one and the last read is inside the picture.
- * (With 16 bits of fraction that holds only up to 181 pixels.)
- * tests/t_scale.c checks every pixel of many sizes against the exact
- * sum. The pictures must be under 128 pixels wide and high, so that w
- * times 2^24 fits in 31 bits; the largest is 48.
+ * (With 16 bits of fraction that holds only up to 181 pixels.) The proof
+ * stops at 2896, and project() can give boxes up to 3072; past the
+ * proof, tests/t_scale.c tries every length up to 4324 for every size
+ * of picture Starlane has, and every pixel is still exact. It also
+ * checks many sizes of the real pictures against the exact sum.
+ *
+ * The pictures must be under 86 pixels wide and high. u can reach a
+ * picture's width and a half times 2^24 (the half step, then one step
+ * more after the last pixel when the step is the whole picture), and
+ * that must fit in 31 bits: 86 * 1.5 * 2^24 would not. The largest
+ * picture is 48.
  */
 #define SDL_MAIN_NOIMPL
 #include "GFX.H"

@@ -142,8 +142,9 @@ game's stream: a replay stays a replay however many stars there are.
 **Fair ranges.** The game wants "a number from lo to hi", say 0 to 999.
 The usual way is `lo + x % 1000`, which is slightly unfair: 4294967296
 is not a multiple of 1000, so the first 296 answers can each be made one
-more way than the rest. For a count of 1000 that is 1 in 14 million and
-invisible; for a count near 2^32 it is huge. `rng_range_from`
+more way than the rest (4294968 ways instead of 4294967). For a count of
+1000 that makes them more likely by about 1 in 4.3 million: invisible.
+For a count near 2^32 it is huge. `rng_range_from`
 (`RNG.C:78`) throws away the few x that cause it and draws again:
 
 ```c
@@ -154,7 +155,8 @@ while (x > UINT32_MAX - unfair);         /* RNG.C:89 */
 ```
 
 `0u - count` wraps round to 4294967296 - count, whose remainder by count
-is the same as 4294967296's. The test of this (`tests/t_rng.c`) uses a
+is the same as 4294967296's. For a count of 1000, 296 x of the four billion are
+thrown away, so a second draw is needed about once in 14.5 million. The test of this (`tests/t_rng.c`) uses a
 count of 3147483648 (-1000000000 to 2147483647): fair, the first
 1147483648 answers come up 36% of the time; without the loop, 53%.
 
@@ -635,8 +637,9 @@ samples the program works out, which is a different lesson.
 1. A tune of your own: write one for a new best in `tunes[]` (`SOUND.C`),
    and play it in `run_over` when `new_best` is 1. Keep its first note
    one no other tune starts with (`t_events.c` relies on that).
-2. Make the hit tune fall smoothly instead of by semitones: 26 notes of
-   2 steps, each 1.0293 times lower (the 24th root of 2).
+2. Make the hit tune fall by quarter-tones instead of semitones: 25
+   notes of 2 steps through the same octave, each 1.0293 times lower (the
+   24th root of 2).
 
 
 ## 9. SAVE.C: a small file, kept safely

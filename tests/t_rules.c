@@ -90,6 +90,7 @@ static int search_step(void)
 int main(void)
 {
     long s, sc, rows, min_gap = FAR_Z, last_z = 0, bad_rock, bad_drift, dead, total;
+    long last_cross, min_steps = 1000000;
     int lv, i, ok, ok2, last_spawn, last_level, prev_cx, most, kind;
     Input in = NONE;
 
@@ -135,6 +136,7 @@ int main(void)
         search_start();
         prev_cx = corridor;
         last_z = 0;                     /* no row yet: the first gap is huge */
+        last_cross = 0;
         for (s = 1; s <= FAIR_STEPS; s++) {
             world_step(&in);
             over = 0;
@@ -154,6 +156,18 @@ int main(void)
                     min_gap = FAR_Z - last_z;
                 prev_cx = corridor;
                 last_z = FAR_Z;
+            }
+            /* The steps from one row reaching the craft to the next:
+             * what the fairness argument counts on, at every speed. */
+            {
+                int j, crossed_now = 0;
+                for (j = 0; j < count; j++)
+                    crossed_now |= crossed(&objects[j]);
+                if (crossed_now) {
+                    if (last_cross && s - last_cross < min_steps)
+                        min_steps = s - last_cross;
+                    last_cross = s;
+                }
             }
             if (world_count() > most)
                 most = world_count();
@@ -216,8 +230,9 @@ int main(void)
     in = NONE;
     CHECK("from the worst start the real craft reaches the next window in 11 steps, not 10, "
           "and is still in it at the 12th (both ways)", ok);
-    CHECK("rows are at least 132 units apart: at the top speed, 12 steps or more between them",
-          min_gap >= fix_from_int(132));
+    printf("        (rows at least %ld units apart, and %ld steps)\n", min_gap / FIX_ONE, min_steps);
+    CHECK("rows reach the craft at least 12 steps apart, at every level: the fairness argument's 11, and one spare",
+          min_steps >= 12);
 
     printf("The array of objects\n");
     /* A bound for a configuration no level has, to show how much room

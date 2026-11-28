@@ -3,8 +3,7 @@
 # changed). In DOSDev's Terminal:
 #   make              STARLANE.EXE, for the back end GFX names below
 #   make GFX=sdl3     the same, through SDL3, for one build
-#   make test         the tests, on Linux with the system's GCC (tests/run.sh),
-#                     and the package's checks when it is there
+#   make test         the tests, on Linux with the system's GCC (tests/run.sh)
 #   make package      starlane-0.1.ddev, the package for DOSDev (Modules > Add
 #                     a package), checked by tests/package.sh
 #   make clean        removes STARLANE.EXE (and STARLANE.exe: see below)
@@ -45,7 +44,6 @@ STARLANE.EXE: $(SRC) $(HDR) Makefile
 
 test:
 > sh tests/run.sh
-> if [ -f $(DDEV) ]; then sh tests/package.sh; fi
 
 # The cross compiler's last step (stubify) also writes STARLANE.exe,
 # with a small ".exe". In DOS the two names are one file; on Linux they
@@ -55,17 +53,16 @@ clean:
 > rm -rf build
 
 # ---- The package -----------------------------------------------------------
-# The version is CHANGELOG.md's first entry ("## 0.1"); the files in the
-# package carry the first date written in it.
-VERSION := $(shell sed -n 's/^## \([0-9.]*\)$$/\1/p' CHANGELOG.md | head -n 1)
-DATE    := $(shell grep -o -m 1 '[0-9]\{4\}-[0-9][0-9]-[0-9][0-9]' CHANGELOG.md | head -n 1)
+# The version is the first entry of CHANGES.md ("## 0.1"), and every file
+# in the package carries the first date written there.
+VERSION := $(shell sed -n 's/^## \([0-9.]*\)$$/\1/p' CHANGES.md | head -n 1)
+DATE    := $(shell grep -o -m 1 '[0-9]\{4\}-[0-9][0-9]-[0-9][0-9]' CHANGES.md | head -n 1)
 DDEV    = starlane-$(VERSION).ddev
 STRIP   = i586-pc-msdosdjgpp-strip
-# The source, as the package's docs hold it: the names DOS can show (8.3).
-# CHANGELOG.md is CHANGES.md there; dotfiles, docs/records, LIBS and
-# dist are left out.
+# The source the package's docs hold, every name in DOS's 8.3 form. Left
+# out: the dotfiles, docs/records, LIBS and dist.
 PKGSRC  = $(SRC) $(HDR) Makefile BUILD.BAT project.ini README.md SHARED.md LICENSE STARLANE.TXT \
-          TESTING.md docs/DESIGN.md $(wildcard TOUR.md) $(wildcard tests/*)
+          CHANGES.md TESTING.md docs/DESIGN.md TOUR.md $(wildcard tests/*)
 PKGDIR  = build/ddev/starlane
 
 # The .ddev, as DOSDev's docs/PACKAGES.md (section 7) makes one by hand: a
@@ -76,12 +73,13 @@ PKGDIR  = build/ddev/starlane
 # gives it an entry in the DOS Toolkit, under Games. The names are
 # sorted, and owners, modes and times fixed, so two builds of the same
 # files give the same bytes. The package holds STARLANE.EXE without its
-# debugging information; if strip can't run, as it is, and make says so.
+# debugging information. If strip can't run, it holds STARLANE.EXE as it
+# is, and make says so.
 package: $(DDEV)
 > sh tests/package.sh
 > @echo "$(DDEV) is ready: add it with Modules > Add a package."
 
-$(DDEV): STARLANE.EXE $(PKGSRC) CHANGELOG.md
+$(DDEV): STARLANE.EXE $(PKGSRC)
 > test "$(GFX)" = vga || { echo "make package: the package is built for the hardware (GFX = vga)"; exit 1; }
 > rm -rf build/ddev $@
 > mkdir -p $(PKGDIR)/drive-e/BIN $(PKGDIR)/docs/STARLANE $(PKGDIR)/docs/sources/STARLANE
@@ -96,7 +94,6 @@ $(DDEV): STARLANE.EXE $(PKGSRC) CHANGELOG.md
 > if $(STRIP) $(PKGDIR)/drive-e/BIN/STARLANE.EXE 2>/dev/null; then :; else cp STARLANE.EXE $(PKGDIR)/drive-e/BIN/STARLANE.EXE; echo "strip did not run: the package holds STARLANE.EXE with its debugging information."; fi
 > cp STARLANE.TXT LICENSE $(PKGDIR)/docs/STARLANE/
 > tar -cf - $(PKGSRC) | (cd $(PKGDIR)/docs/sources/STARLANE && tar -xf -)
-> cp CHANGELOG.md $(PKGDIR)/docs/sources/STARLANE/CHANGES.md
 > cd build/ddev && find starlane -type d -exec chmod 755 {} + && find starlane -type f -exec chmod 644 {} + && find starlane -name '*.sh' -exec chmod 755 {} +
 > cd $(PKGDIR) && find . -type f ! -name package.sha256 | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum > package.sha256
 > cd build/ddev && { echo starlane/module.ini; echo starlane/package.sha256; find starlane ! -path starlane ! -path starlane/module.ini ! -path starlane/package.sha256 | LC_ALL=C sort; } > files.list

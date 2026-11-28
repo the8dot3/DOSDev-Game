@@ -27,9 +27,11 @@ Starting it
   CWSDPMI.EXE is on E:\BIN in DOSDev. Elsewhere, put CWSDPMI.EXE beside
   STARLANE.EXE or on the PATH.
 
-  It needs a VGA card (or what DOSBox-X gives) and a 386 or better. It is
-  meant to play at 35 frames a second or more on a 486; a slower PC shows
-  fewer frames, but the game itself runs at the same speed.
+  It needs a VGA card (or what DOSBox-X gives) and a 386 or better. In
+  DOSBox-X as a 486 it drew a frame every 14 ms (70 a second), and as a
+  386 every 28 ms (35 a second). A slower PC shows fewer frames, but the
+  game itself runs at the same speed: the two showed the same score at
+  the same moment.
 
 
 The screens and the keys
@@ -38,6 +40,9 @@ The screens and the keys
   The title     Enter starts a run. Esc leaves the game.
   Playing       The arrow keys steer the craft: left, right, up, down.
                 P pauses, and P again goes on. Esc ends the run.
+  After a hit   The scene stays for a moment, with the craft flashing,
+                while the falling tone plays, so you see what hit you;
+                then game over. Esc goes there at once.
   Game over     Enter or Esc goes back to the title.
 
   On every screen:
@@ -76,8 +81,7 @@ Sound
 
   Sound comes from the PC speaker: a tick as a run starts, a short rising
   blip for a cell, two tones when the lane speeds up, and a falling tone
-  when a run ends. M
-  turns it off and on. Each start has sound on.
+  when a run ends. M turns it off and on. Each start has sound on.
 
 
 The two back ends
@@ -102,17 +106,20 @@ The best score
 --------------
 
   The best score is kept in STARLANE.SAV, a small text file in the same
-  folder as STARLANE.EXE (E:\BIN when it was added as a package; in
-  DOSDev what a program writes on E: is kept in your own copy of E:, so
-  the package itself is not changed).
+  folder as STARLANE.EXE. Added as a package, STARLANE.EXE is in E:\BIN,
+  and DOSDev keeps what a program writes on E: in your own copy of E:,
+  so the file is ~/DOSDev/overlay/E/BIN/STARLANE.SAV on Linux, and the
+  package itself is not changed. Removing the package leaves the file
+  there, so the best comes back if the package is added again.
 
   The file holds the score and a check worked out from it. A missing,
   damaged or edited file counts as a best of 0. If the file cannot be
   written, the game goes on and keeps the best until you leave.
 
-  To start again from 0, delete STARLANE.SAV. If a STARLANE.TMP is left
-  beside it, the game was stopped while saving: the next start reads it
-  and finishes the save.
+  To start again from 0, delete STARLANE.SAV. A STARLANE.TMP beside it
+  means a save was stopped half way: if STARLANE.SAV is missing and
+  STARLANE.TMP is whole, the next start uses its score and finishes the
+  save.
 
 
 What 0.1 does not have
